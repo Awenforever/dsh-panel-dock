@@ -1173,6 +1173,13 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 - 模糊 `9px → 14px`、`saturate(1.25)`；`inset 0 1px 0 rgba(255,255,255,.55)` 做顶部反光；
 - 底边线保留 `rgba(15,23,42,.09)`。
 
+**1.0.5–1.0.7（脏角 + 遮罩对齐）**
+
+- **脏角**（用户截图 42×47 的角落糊成一团）：`clip-path` 原先按「固定细条高度」裁（右栏 `DECK_STEP_Y+6=11px`，比卡片圆角 12px 还小），等于**从圆角中间切开**，环线与圆角弧被切断 → 看起来脏。修法：**裁到前卡底边为止**（`inset(0 0 (own - (frontBottom - top)) 0)`），短于该值的后卡完全不裁，顶角与 1px 环保持完整。
+- **底边漏 1–2px 后排内容**：整数盒与 perspective 缩放对不齐；裁切减 2px 余量（1.0.7）。
+- **遮罩对齐前台卡片**：原先条按**容器**定位（从最深后卡顶边开始），现在按**前卡矩形**（`top/left/width`）；且因前卡在过渡中位置会变（实测条 y=121、前卡落定 131），在 `refreshDeckHeight` 里（rAF / 260ms / ResizeObserver）再对齐一次（1.0.6）。
+- 实测：右 `front{1989,131,480}` 与 `bar{1989,131,480}` 完全一致；左 `front{8,1114,264}` = `bar{8,1114,264}`；后卡 `clip: none`（除唯一更高的那张 `inset(0 0 43px)`）。
+
 **1.0.0–1.0.4（左右分离 + 五个真 bug，全部 CDP 实测）**
 
 用户的四步验证法（以后照做）：读 `DevToolsActivePort` → CDP 连 `dsh-app://app/` → `Input.dispatchMouseEvent` 悬停/`mouseWheel` → `Page.captureScreenshot` 裁剪。**动画中途帧**要先把 `document.getAnimations()` 里 `transitionProperty==='transform'` 的项 `pause()` 并 `currentTime=90` 定格，截图再 `play()`——直接截图有 ~150ms 延迟，抓不到 190ms 的过渡。

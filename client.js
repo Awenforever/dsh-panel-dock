@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.4'
+    const VERSION = '1.0.7'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -805,6 +805,27 @@ window.__ModuleLoader__.load({
       }, true)
     }
 
+    // The strip must sit on the front card's own rectangle. It is positioned during the
+    // layout pass, but by then the front card may still be animating into place (measured:
+    // bar at y=121 while the front card had settled at 131), so this re-runs after the
+    // transitions land.
+    function alignDeckBar(container) {
+      if (!container || !container.hasAttribute('data-panel-dock-deck')) return
+      const key = deckKeyOf(container)
+      const order = deck.order[key]
+      const bar = deckBarOf(container)
+      if (!order || !order.length || !bar) return
+      const front = tray.cells.get(order[0])
+      if (!front) return
+      const containerBox = container.getBoundingClientRect()
+      const frontBox = front.getBoundingClientRect()
+      if (!frontBox.width) return
+      bar.style.top = Math.round(frontBox.top - containerBox.top) + 'px'
+      bar.style.left = Math.round(frontBox.left - containerBox.left) + 'px'
+      bar.style.right = 'auto'
+      bar.style.width = Math.round(frontBox.width) + 'px'
+    }
+
     // Cards reach their real height asynchronously (data arrives after mount) and never
     // re-render the dock, so the deck height has to follow the front card's size.
     function refreshDeckHeight(container) {
@@ -814,6 +835,7 @@ window.__ModuleLoader__.load({
       if (!order || !order.length) return
       const front = tray.cells.get(order[0])
       if (!front) return
+      alignDeckBar(container)
       const frontHeight = Math.round(front.getBoundingClientRect().height)
       if (!frontHeight) return
       const total = frontHeight + (order.length - 1) * (container.hasAttribute('data-panel-dock-strip') ? DECK_STEP_Y : DECK_PEEK)
@@ -862,6 +884,10 @@ window.__ModuleLoader__.load({
         if (bar) {
           if (ids.length >= 2) bar.removeAttribute('data-panel-dock-hidden')
           else bar.setAttribute('data-panel-dock-hidden', '')
+          bar.style.top = '0'
+          bar.style.left = '0'
+          bar.style.right = '0'
+          bar.style.width = ''
         }
         container.style.overflowY = ''
         container.style.flex = ''
@@ -905,6 +931,7 @@ window.__ModuleLoader__.load({
       const order = ids.slice(start).concat(ids.slice(0, start))
       deck.order[key] = order
       let frontHeight = 0
+      const heights = new Map()
       const leaving = deck.leaving[key]
       const leavingLive = Boolean(leaving && leaving.id && Date.now() < leaving.until)
       const n = order.length
@@ -947,13 +974,12 @@ window.__ModuleLoader__.load({
           el.style.transform = 'translateY(' + ((n - 1 - position) * DECK_PEEK) + 'px)'
           el.style.opacity = '1'
         }
-        // A rear card is only its strip: without clipping, a tall rear card would show
-        // its bottom edge below a shorter front card (measured: 222px rear under a 170px
-        // front in a 218px column).
-        const peek = wechat ? DECK_STEP_Y + 6 : DECK_PEEK
-        el.style.clipPath = position === 0
-          ? ''
-          : 'inset(0px 0px calc(100% - ' + peek + 'px) 0px)'
+        // Clipping happens in a second pass, once the front card's height is known: a
+        // fixed strip height cut straight through the card's rounded corner whenever the
+        // strip was shorter than the radius (11px strip vs 12px radius), which is what
+        // the "dirty corner" was.
+        el.style.clipPath = ''
+        heights.set(id, Math.round(el.getBoundingClientRect().height))
         // Only the front card is live. The rear cards keep hit-testing (a press on a
         // strip promotes that card) but every control inside them is disabled by CSS,
         // so the side-toggle of a card behind cannot switch sides any more.
@@ -969,7 +995,40 @@ window.__ModuleLoader__.load({
         }
         if (position === 0) frontHeight = Math.round(el.getBoundingClientRect().height)
       })
-      const total = frontHeight + (n - 1) * (wechat ? DECK_STEP_Y : DECK_PEEK)
+      // Second pass: a rear card may stay visible down to the front card's bottom edge,
+      // never further. Cards shorter than that are not clipped at all, so their top
+      // corners (and the 1px ring) stay whole.
+      const step = wechat ? DECK_STEP_Y : DECK_PEEK
+      const frontTop = (n - 1) * step
+      const frontBottom = frontTop + frontHeight
+      order.forEach((id, position) => {
+        if (position === 0) return
+        const el = tray.cells.get(id)
+        if (!el) return
+        const top = (n - 1 - position) * step
+        // 2px of slack: the clip is computed from integer boxes while the cards are
+        // scaled by the perspective, so an exact cut left a 1-2px sliver of the rear card
+        // poking below the front card (seen in the screenshot).
+        const visible = Math.round(frontBottom - top) - 2
+        const own = heights.get(id) || 0
+        el.style.clipPath = own > visible + 1
+          ? 'inset(0px 0px ' + (own - visible) + 'px 0px)'
+          : ''
+      })
+      // The affordance belongs to the card the user is looking at, not to the column:
+      // align it with the front card's own rectangle (it used to start at the deepest
+      // rear card's top edge, so it floated above the stack).
+      const frontCell = tray.cells.get(order[0])
+      if (bar && frontCell) {
+        const containerBox = container.getBoundingClientRect()
+        const frontBox = frontCell.getBoundingClientRect()
+        bar.style.top = Math.round(frontBox.top - containerBox.top) + 'px'
+        bar.style.left = Math.round(frontBox.left - containerBox.left) + 'px'
+        bar.style.right = 'auto'
+        bar.style.width = Math.round(frontBox.width) + 'px'
+        bar.style.borderRadius = '12px 12px 0 0'
+      }
+      const total = frontHeight + (n - 1) * step
       deck.frontHeights = deck.frontHeights || {}
       deck.frontHeights[key] = frontHeight
       const box = container.getBoundingClientRect()
