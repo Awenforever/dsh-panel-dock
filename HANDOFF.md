@@ -1173,6 +1173,18 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 - 模糊 `9px → 14px`、`saturate(1.25)`；`inset 0 1px 0 rgba(255,255,255,.55)` 做顶部反光；
 - 底边线保留 `rgba(15,23,42,.09)`。
 
+**1.0.0–1.0.4（左右分离 + 五个真 bug，全部 CDP 实测）**
+
+用户的四步验证法（以后照做）：读 `DevToolsActivePort` → CDP 连 `dsh-app://app/` → `Input.dispatchMouseEvent` 悬停/`mouseWheel` → `Page.captureScreenshot` 裁剪。**动画中途帧**要先把 `document.getAnimations()` 里 `transitionProperty==='transform'` 的项 `pause()` 并 `currentTime=90` 定格，截图再 `play()`——直接截图有 ~150ms 延迟，抓不到 190ms 的过渡。
+
+1. **堆叠条永不出现**（1.0.1）：`data-panel-dock-hidden` 只在「某侧 <2 张」时**设置**，卡片变多后没人清除 → `display:none` 永久生效（实测 rect 0×0）。修：usable 分支里 `bar.removeAttribute('data-panel-dock-hidden')`。
+2. **堆叠时箭头仍朝下**（1.0.2）：`@keyframes pdDeckChevron` 每帧写死 `rotate(45deg)`，把 `[deck-on]` 的 `-135deg` 覆盖掉。修：方向改成自定义属性 `--pd-chev`，keyframes 用 `rotate(var(--pd-chev,45deg))`；实测 deck-off `matrix(0.707…)`(向下) / deck-on `matrix(-0.707…)`(向上)。
+3. **悬停透明不生效**（1.0.0）：frame 的 `background/border/box-shadow` 是 **内联样式**（`renderPanel` 写入），普通 CSS 规则赢不了。修：hover 规则加 `!important`；实测 `color(srgb .976 .980 .984 / .34)`、`box-shadow:none`、文字不变淡。
+4. **左栏细条变成 5px 台阶**（1.0.3）：我把 `DECK_PEEK` 别名成级联的 `DECK_STEP_Y`，左右共用同一个值。修：左栏独立 `DECK_LEFT_PEEK = 24`，clip 与总高按侧取值。
+5. **左栏容器高度自反馈塌陷**（1.0.4）：封顶公式用 `innerHeight - box.top`，而左栏**底部对齐**——高度变小 → top 下移 → 可用空间更小（实测 268px 内容塌成 201px 且 `overflow:auto`）。修：只有右侧带子（固定 top）允许封顶。
+
+实测数据：左栏 `translateY 48/24/0`、`clip inset … 24px`、容器 268 = 220+48、`clippedPx 0`；右栏 `perspective 1100px`、后卡 `translateZ(-52px)` 比前卡窄 21px；换卡 90ms 定格 `matrix3d(0.7616,…,0.2297,…)` + `opacity .653`（3D 缩回）；换前台后 `containerH 180 / frontH 170 / clipPx 0`；后排按钮 `pointer-events:none`、前卡 `auto`。
+
 **0.9.1/0.9.2 四条反馈**：
 1. **轮转像上下滑**：级联原本 Y 12 / X 4，位移以竖向为主；改成 **X 12 / Y 5**，离场卡改为**水平**滑出（`translate3d(-46%,1%,0) rotate(-4.5deg)`）。结论：级联的「主轴」必须横向，否则连离场动效都会被读成上下。
 2. **底卡与侧栏融为一体**：卡片底色 `#f9fafb` 与侧栏白几乎同值，只靠阴影分不开；给所有堆叠卡加 **1px 环** `0 0 0 1px rgba(15,23,42,.10)`（0.9.1 是 .07，实测仍偏淡 → 0.9.2 提到 .10）。

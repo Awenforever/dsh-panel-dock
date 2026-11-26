@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '0.9.2'
+    const VERSION = '1.0.4'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -676,7 +676,9 @@ window.__ModuleLoader__.load({
     const DECK_STEP_X = 12
     const DECK_ROT = 0.7
     const DECK_SCALE_STEP = 0.014
-    const DECK_PEEK = DECK_STEP_Y
+    // The sidebar keeps the flat tab stack; its step is a readable strip, not a fan.
+    const DECK_LEFT_PEEK = 24
+    const DECK_PEEK = DECK_LEFT_PEEK
     const DECK_KEY = 'dsh.panel-dock.deck'
     const deck = { on: null, front: { band: null, left: null }, order: { band: null, left: null }, resync: null, wheelAt: 0, leaving: { band: null, left: null } }
 
@@ -814,10 +816,14 @@ window.__ModuleLoader__.load({
       if (!front) return
       const frontHeight = Math.round(front.getBoundingClientRect().height)
       if (!frontHeight) return
-      const total = frontHeight + (order.length - 1) * DECK_PEEK
+      const total = frontHeight + (order.length - 1) * (container.hasAttribute('data-panel-dock-strip') ? DECK_STEP_Y : DECK_PEEK)
       const box = container.getBoundingClientRect()
       const room = box.top > 0 ? Math.max(0, Math.round(window.innerHeight - box.top - 8)) : 0
-      const capped = room > 0 && total > room
+      // Only the band may cap: it has a fixed top. The sidebar stack is bottom-anchored,
+      // so capping by (innerHeight - top) feeds back on itself -- smaller height pushes
+      // the top down, which shrinks the room again (measured: 268px content collapsed to
+      // an overflowing 201px box).
+      const capped = container.hasAttribute('data-panel-dock-strip') && room > 0 && total > room
       const next = (capped ? room : total) + 'px'
       if (container.style.height !== next) container.style.height = next
       const overflow = capped ? 'auto' : ''
@@ -849,6 +855,8 @@ window.__ModuleLoader__.load({
       if (!usable) {
         deck.order[key] = null
         container.removeAttribute('data-panel-dock-deck')
+        container.style.perspective = ''
+        container.style.transformStyle = ''
         container.style.height = ''
         bar.removeAttribute('data-panel-dock-deck-on')
         if (bar) {
@@ -876,8 +884,20 @@ window.__ModuleLoader__.load({
         }
         return
       }
+      const wechat = container.hasAttribute('data-panel-dock-strip')
       container.setAttribute('data-panel-dock-deck', '')
+      if (wechat) {
+        container.style.perspective = '1100px'
+        container.style.transformStyle = 'preserve-3d'
+      } else {
+        container.style.perspective = ''
+        container.style.transformStyle = ''
+      }
       bar.setAttribute('data-panel-dock-deck-on', '')
+      // The "hidden" flag is set when a side has fewer than two cards; nothing used to
+      // clear it when cards arrived later, so the strip stayed display:none forever
+      // (measured: 2 cards in the band, bar rect 0x0, hidden=true).
+      bar.removeAttribute('data-panel-dock-hidden')
       let front = deck.front[key]
       if (!front || ids.indexOf(front) < 0) front = ids[0]
       deck.front[key] = front
@@ -898,29 +918,42 @@ window.__ModuleLoader__.load({
         el.style.transformOrigin = '50% 0%'
         el.style.zIndex = String(200 - position)
         const isLeaving = leavingLive && leaving.id === id && position !== 0
-        if (isLeaving) {
-          // The card that just lost the front leans out to the left before dropping back.
+        if (isLeaving && wechat) {
+          // WeChat's beat, frame by frame from the user's two screenshots: the front card
+          // shrinks and rotates away from the viewer (towards the back-right of the stack)
+          // rather than sliding flat. Z + rotateY is what makes it read as depth.
+          el.style.transition = 'transform 190ms cubic-bezier(.4,0,.2,1),opacity 190ms ease'
+          el.style.transform =
+            'translate3d(26%,-7%,-210px) rotateY(-30deg) rotate(-5deg) scale(.6)'
+          el.style.opacity = '0.45'
+        } else if (isLeaving) {
           el.style.transition = 'transform 170ms cubic-bezier(.4,0,.2,1),opacity 170ms ease'
-          // Slide out sideways, almost level with the stack -- a diagonal move read as
-          // "up/down" because the old cascade was mostly vertical.
-          el.style.transform = 'translate3d(-46%,1%,0) rotate(-4.5deg) scale(.96)'
-          el.style.opacity = '0.6'
-        } else {
+          el.style.transform = 'translateY(-42px) scale(.985)'
+          el.style.opacity = '0.55'
+        } else if (wechat) {
+          // Right band: a physical stack -- cards behind sit right, very slightly up and
+          // pushed back on Z so the perspective does the shrinking, with a small Y-fan.
           const x = position * DECK_STEP_X
           const y = (n - 1 - position) * DECK_STEP_Y
-          const rot = position * DECK_ROT
-          const scale = 1 - position * DECK_SCALE_STEP
-          el.style.transition = 'transform 240ms cubic-bezier(.2,.9,.25,1),opacity 160ms ease'
+          el.style.transition = 'transform 260ms cubic-bezier(.2,.9,.25,1),opacity 160ms ease'
           el.style.transform =
-            'translate3d(' + x + 'px,' + y + 'px,0) rotate(' + rot + 'deg) scale(' + scale + ')'
+            'translate3d(' + x + 'px,' + y + 'px,' + (-position * 26) + 'px)' +
+            ' rotateY(' + (-position * 2.4) + 'deg) rotate(' + (position * 0.5) + 'deg)'
+          el.style.opacity = '1'
+        } else {
+          // Sidebar: narrow and never overlapping the transcript, so it keeps the flat
+          // strip stack (one full card + 24px tabs) instead of a fan.
+          el.style.transition = 'transform 220ms cubic-bezier(.2,.8,.2,1),opacity 160ms ease'
+          el.style.transform = 'translateY(' + ((n - 1 - position) * DECK_PEEK) + 'px)'
           el.style.opacity = '1'
         }
         // A rear card is only its strip: without clipping, a tall rear card would show
         // its bottom edge below a shorter front card (measured: 222px rear under a 170px
         // front in a 218px column).
+        const peek = wechat ? DECK_STEP_Y + 6 : DECK_PEEK
         el.style.clipPath = position === 0
           ? ''
-          : 'inset(0px 0px calc(100% - ' + (DECK_STEP_Y + 6) + 'px) 0px)'
+          : 'inset(0px 0px calc(100% - ' + peek + 'px) 0px)'
         // Only the front card is live. The rear cards keep hit-testing (a press on a
         // strip promotes that card) but every control inside them is disabled by CSS,
         // so the side-toggle of a card behind cannot switch sides any more.
@@ -936,14 +969,14 @@ window.__ModuleLoader__.load({
         }
         if (position === 0) frontHeight = Math.round(el.getBoundingClientRect().height)
       })
-      const total = frontHeight + (n - 1) * DECK_STEP_Y
+      const total = frontHeight + (n - 1) * (wechat ? DECK_STEP_Y : DECK_PEEK)
       deck.frontHeights = deck.frontHeights || {}
       deck.frontHeights[key] = frontHeight
       const box = container.getBoundingClientRect()
       const room = box.top > 0 ? Math.max(0, Math.round(window.innerHeight - box.top - 8)) : 0
       // A deck taller than the column still has to be reachable; cap and scroll rather
       // than push the rear strips off the top of the screen.
-      const capped = room > 0 && total > room
+      const capped = wechat && room > 0 && total > room
       container.style.height = total > 0 ? (capped ? room : total) + 'px' : ''
       container.style.overflowY = capped ? 'auto' : ''
       watchDeckCells(container)
@@ -1371,9 +1404,12 @@ window.__ModuleLoader__.load({
       // over the transcript instead of as a disabled control.
       '[data-panel-dock-strip] [data-panel-dock-cell] > [data-panel-dock-frame]{',
       'transition:background-color 140ms ease,box-shadow 140ms ease,border-color 140ms ease;}',
+      // !important is required: the frame's background/border/shadow are written inline by
+      // renderPanel, and an inline declaration beats a plain CSS rule (measured: the card
+      // stayed opaque with the rule present).
       '[data-panel-dock-strip] [data-panel-dock-cell]:hover > [data-panel-dock-frame]{',
-      'background:color-mix(in srgb,var(--dsw-specific-sidebar-fill,#f9fafb) 38%,transparent);',
-      'border-color:transparent;box-shadow:none;}',
+      'background:color-mix(in srgb,var(--dsw-specific-sidebar-fill,#f9fafb) 34%,transparent) !important;',
+      'border-color:transparent !important;box-shadow:none !important;}',
       // ---- deck ----
       '[data-panel-dock-deck]{position:relative;transition:height 200ms cubic-bezier(.2,.8,.2,1)}',
       '[data-panel-dock-deck] > [data-panel-dock-cell]{position:absolute;left:0;right:0;top:0;',
@@ -1415,7 +1451,7 @@ window.__ModuleLoader__.load({
       // Exactly the card's width: the strip used to stick out 4px on each side, which read
       // as a floating bar rather than a drawer pulled out of the card. Top corners follow
       // the card radius (12) so the square edge does not poke out of the rounded corner.
-      '[data-panel-dock-deck-bar]{position:absolute;left:0;right:0;top:0;height:10px;',
+      '[data-panel-dock-deck-bar]{--pd-chev:45deg;position:absolute;left:0;right:0;top:0;height:10px;',
       'z-index:400;box-sizing:border-box;pointer-events:auto;cursor:pointer;',
       'display:flex;align-items:center;justify-content:center;gap:3px;',
       // Top corners follow the card (12px); the bottom edge is square on purpose --
@@ -1445,14 +1481,18 @@ window.__ModuleLoader__.load({
       'transition:opacity 140ms ease;animation:pdDeckChevron 1.2s ease-in-out infinite}',
       '[data-panel-dock-deck-bar]:hover > i,[data-panel-dock-deck-bar]:focus-visible > i{opacity:.92}',
       // Deck already on: the same press unfolds the stack, so the chevrons point UP.
-      // (rotate(-45deg) made them point right, which read as neither state.)
-      '[data-panel-dock-deck-bar][data-panel-dock-deck-on] > i{transform:rotate(-135deg);margin-top:5px}',
+      // Only the variable changes -- the running keyframes read it every frame.
+      '[data-panel-dock-deck-bar][data-panel-dock-deck-on]{--pd-chev:-135deg}',
+      '[data-panel-dock-deck-bar][data-panel-dock-deck-on] > i{margin-top:5px}',
       '@media (prefers-reduced-motion: reduce){[data-panel-dock-deck-bar] > i{animation:none}}',
       '[data-panel-dock-deck-bar] > i:nth-child(2){animation-delay:.14s}',
       '[data-panel-dock-deck-bar] > i:nth-child(3){animation-delay:.28s}',
-      '@keyframes pdDeckChevron{0%{opacity:.15;transform:translateY(-2px) rotate(45deg)}',
-      '50%{opacity:.95;transform:translateY(2px) rotate(45deg)}',
-      '100%{opacity:.15;transform:translateY(-2px) rotate(45deg)}}',
+      // The direction lives in a custom property: the keyframes below run every frame and
+      // used to hard-code rotate(45deg), which silently overrode the deck-on -135deg --
+      // the strip pointed down even while the cards were stacked.
+      '@keyframes pdDeckChevron{0%{opacity:.15;transform:translateY(-2px) rotate(var(--pd-chev,45deg))}',
+      '50%{opacity:.95;transform:translateY(2px) rotate(var(--pd-chev,45deg))}',
+      '100%{opacity:.15;transform:translateY(-2px) rotate(var(--pd-chev,45deg))}}',
       '@media (prefers-reduced-motion: reduce){',
       '[data-panel-dock-strip] [data-panel-dock-cell]{transition:none}',
       '[data-panel-dock-deck]{transition:none}',
