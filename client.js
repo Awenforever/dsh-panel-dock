@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.17'
+    const VERSION = '1.0.19'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -675,8 +675,12 @@ window.__ModuleLoader__.load({
     // The step must clear the card radius, otherwise a rear card can only be clipped by
     // slicing through its rounded corner (5px step vs 12px radius = the "dirty corner").
     // 14px is the smallest step that keeps a whole corner and still reads as a stack.
+    // Measured from WeChat 4.2 (60 s window recording, 10 fps): behind the upright front card
+    // the pile peeks on the LEFT, each card tilted about 2 degrees, so the visible sliver is a
+    // thin diagonal strip rather than a straight band. The band is 14px tall to clear the radius.
     const DECK_STEP_Y = 14
-    const DECK_STEP_X = 12
+    const DECK_STEP_X = 18
+    const DECK_REAR_TILT = 2
     const DECK_ROT = 0.7
     const DECK_SCALE_STEP = 0.014
     // The sidebar keeps the flat tab stack; its step is a readable strip, not a fan.
@@ -969,9 +973,9 @@ window.__ModuleLoader__.load({
           // the target), which is why the card used to shrink in place; a keyframe
           // animation with a midpoint gives the "toss it back under the pile" arc.
           const slotTransform =
-            'translate3d(' + (position * DECK_STEP_X) + 'px,' +
-            ((n - 1 - position) * DECK_STEP_Y) + 'px,' + (-position * 26) + 'px)' +
-            ' rotateY(' + (-position * 2.4) + 'deg) rotate(' + (position * 0.5) + 'deg)'
+            'translate3d(' + (-position * DECK_STEP_X) + 'px,' +
+            ((n - 1 - position) * DECK_STEP_Y) + 'px,0)' +
+            ' rotate(' + (-position * DECK_REAR_TILT) + 'deg)'
           el.style.transition = 'none'
           el.style.transform = slotTransform
           el.style.opacity = '1'
@@ -1040,12 +1044,16 @@ window.__ModuleLoader__.load({
         } else if (wechat) {
           // Right band: a physical stack -- cards behind sit right, very slightly up and
           // pushed back on Z so the perspective does the shrinking, with a small Y-fan.
-          const x = position * DECK_STEP_X
+          // Cards that have been pushed back sit at the BACK-LEFT, not back-right, and the
+          // front card stays perfectly upright (position 0 => no rotation, no scale).
+          const x = -position * DECK_STEP_X
           const y = (n - 1 - position) * DECK_STEP_Y
           el.style.transition = 'transform 260ms cubic-bezier(.2,.9,.25,1),opacity 160ms ease'
+          // Flat tilt only: WeChat's rear slivers show a straight diagonal edge, with no
+          // perspective foreshortening, and the front card has none at all.
           el.style.transform =
-            'translate3d(' + x + 'px,' + y + 'px,' + (-position * 26) + 'px)' +
-            ' rotateY(' + (-position * 2.4) + 'deg) rotate(' + (position * 0.5) + 'deg)'
+            'translate3d(' + x + 'px,' + y + 'px,0)' +
+            ' rotate(' + (-position * DECK_REAR_TILT) + 'deg)'
           el.style.opacity = '1'
         } else {
           // Sidebar: narrow and never overlapping the transcript, so it keeps the flat
