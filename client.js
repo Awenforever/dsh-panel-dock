@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.14'
+    const VERSION = '1.0.15'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -1045,14 +1045,11 @@ window.__ModuleLoader__.load({
           el.style.transform = 'translateY(' + ((n - 1 - position) * DECK_PEEK) + 'px)'
           el.style.opacity = '1'
         }
-        // Clipping happens in a second pass, once the front card's height is known: a
-        // fixed strip height cut straight through the card's rounded corner whenever the
-        // strip was shorter than the radius (11px strip vs 12px radius), which is what
-        // the "dirty corner" was.
+        // Nothing is clipped: in a real pile a short card on top does not shorten the long
+        // one underneath, it just covers part of it. The cards are fully drawn and the
+        // z-order does the covering; the container is sized to the tallest card so the
+        // long one's bottom still lands inside the visible area.
         el.style.clipPath = ''
-        // offsetHeight, not getBoundingClientRect(): clip-path percentages resolve against
-        // the UNSCALED box, while the rear cards carry a perspective scale, so using the
-        // visual rect made every rear card clip itself away entirely.
         heights.set(id, el.offsetHeight)
         // Only the front card is live. The rear cards keep hit-testing (a press on a
         // strip promotes that card) but every control inside them is disabled by CSS,
@@ -1061,35 +1058,14 @@ window.__ModuleLoader__.load({
         else el.setAttribute('data-panel-dock-rear', '')
         const frame = el.firstElementChild
         if (frame && frame.hasAttribute && frame.hasAttribute('data-panel-dock-frame')) {
-          // The ring matters more than the shadow: the card fill (#f9fafb) is nearly the
-          // sidebar's white, so without an edge the rear cards dissolve into the column.
           frame.style.boxShadow = position === 0
             ? '0 8px 20px 0 rgba(0,0,0,0.16)'
             : '0 2px 8px 0 rgba(0,0,0,0.12)'
         }
         if (position === 0) frontHeight = el.offsetHeight
       })
-      // Second pass: a rear card may stay visible down to the front card's bottom edge,
-      // never further. Cards shorter than that are not clipped at all, so their top
-      // corners (and the 1px ring) stay whole.
       const step = wechat ? DECK_STEP_Y : DECK_PEEK
-      const frontTop = (n - 1) * step
-      const frontBottom = frontTop + frontHeight
-      order.forEach((id, position) => {
-        if (position === 0) return
-        const el = tray.cells.get(id)
-        if (!el) return
-        const top = (n - 1 - position) * step
-        // A rear card shows exactly its own band -- the step plus 2px of slack -- never
-        // "as much as fits above the front card's bottom". With a short front card the old
-        // rule exposed 80+px of the card behind it, cut mid-content, which read as
-        // "the card got chopped"; the band is also what keeps its rounded corner whole.
-        const own = el.offsetHeight || heights.get(id) || 0
-        const visible = Math.max(0, Math.min(step + 2, frontBottom - top - 2))
-        el.style.clipPath = own > visible + 1
-          ? 'inset(0px 0px ' + Math.round(own - visible) + 'px 0px)'
-          : ''
-      })
+
       // The affordance belongs to the card the user is looking at, not to the column:
       // align it with the front card's own rectangle (it used to start at the deepest
       // rear card's top edge, so it floated above the stack).
