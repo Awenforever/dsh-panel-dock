@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.22'
+    const VERSION = '1.0.23'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -687,7 +687,7 @@ window.__ModuleLoader__.load({
     const DECK_LEFT_PEEK = 24
     const DECK_PEEK = DECK_LEFT_PEEK
     const DECK_KEY = 'dsh.panel-dock.deck'
-    const deck = { on: null, front: { band: null, left: null }, order: { band: null, left: null }, resync: null, wheelAt: 0, leaving: { band: null, left: null }, leavingAnim: { band: null, left: null }, prevFront: { band: null, left: null }, enteringAnim: { band: null, left: null } }
+    const deck = { on: null, front: { band: null, left: null }, order: { band: null, left: null }, resync: null, wheelAt: 0, leaving: { band: null, left: null }, leavingAnim: { band: null, left: null } }
 
     function deckOn() {
       if (deck.on === null) {
@@ -931,10 +931,9 @@ window.__ModuleLoader__.load({
       }
       const wechat = container.hasAttribute('data-panel-dock-strip')
       container.setAttribute('data-panel-dock-deck', '')
-      // No 3D context: with `preserve-3d` the browser sorts children by their Z depth
-      // instead of by z-index, so a card that merely passed through a Z offset during its
-      // animation was painted UNDERNEATH the whole pile and then snapped back to its real
-      // layer when the animation ended. Flat transforms + z-index keep the order stable.
+      // Keep the pile FLAT: with `preserve-3d` the browser sorts the cards by their Z
+      // depth instead of by z-index, and a card that swings through a Z offset during the
+      // flip gets painted under the whole pile (then snaps back when the animation ends).
       container.style.perspective = ''
       container.style.transformStyle = ''
       bar.setAttribute('data-panel-dock-deck-on', '')
@@ -994,16 +993,9 @@ window.__ModuleLoader__.load({
                 // edge left (negative CSS rotation), moving right tilts it right. The old
                 // mirror kept the tilt on the opposite side of the motion, which is what
                 // "the angle is wrong when it flips left/right" was about.
-                // No Z hop: with the container's perspective a negative Z read as "the card
-                // dropped to the very bottom of the pile", and the keyframe then had to
-                // travel all the way back to its slot -- that reversal is what looked like
-                // a teleport. A shorter, flat excursion keeps the same direction without
-                // leaving the plane the card belongs to.
-                // Wide enough to read as "the card leaves" (22% moved only ~78px on a 480px
-                // card and snapped back before the eye caught it). Still flat -- no Z, no
-                // rotateY -- so layer order stays governed by z-index.
                 transform: 'translate3d(' + Math.round(leavingDir * -width * 0.42) + 'px,' +
-                  (frontTop + 8) + 'px,0) rotate(' + (leavingDir * -4.5) + 'deg) scale(.88)',
+                  (frontTop + 10) + 'px,-150px) rotateY(' + (leavingDir * -16) + 'deg) rotate(' +
+                  (leavingDir * -6) + 'deg) scale(.86)',
                 opacity: 0.85,
                 offset: 0.5,
               },
@@ -1085,23 +1077,7 @@ window.__ModuleLoader__.load({
             ? '0 8px 20px 0 rgba(0,0,0,0.16)'
             : '0 2px 8px 0 rgba(0,0,0,0.12)'
         }
-        if (position === 0) {
-          frontHeight = el.offsetHeight
-          // A new front card pops into place otherwise: every other card moves at most 18px,
-          // so the eye only ever sees the outgoing card. Give it a short settle from the
-          // slot it just left.
-          const prev = deck.prevFront[key]
-          if (prev !== id && el.animate && !deck.enteringAnim[key]) {
-            const from = 'translate3d(-18px,' + ((n - 2) * DECK_STEP_Y) + 'px,0) scale(.972)'
-            const anim = el.animate([
-              { transform: from, opacity: .92 },
-              { transform: el.style.transform, opacity: 1 },
-            ], { duration: 300, easing: 'cubic-bezier(.2,.9,.25,1)' })
-            deck.enteringAnim[key] = anim
-            anim.onfinish = () => { deck.enteringAnim[key] = null; try { anim.cancel() } catch (e) {} }
-          }
-          deck.prevFront[key] = id
-        }
+        if (position === 0) frontHeight = el.offsetHeight
       })
       const step = wechat ? DECK_STEP_Y : DECK_PEEK
 
