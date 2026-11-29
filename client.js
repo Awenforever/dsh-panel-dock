@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.16'
+    const VERSION = '1.0.17'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -987,9 +987,13 @@ window.__ModuleLoader__.load({
             const anim = el.animate([
               { transform: 'translate3d(0px,' + frontTop + 'px,0)', opacity: 1, offset: 0 },
               {
+                // The card leans TOWARDS the way it is travelling: moving left tilts the top
+                // edge left (negative CSS rotation), moving right tilts it right. The old
+                // mirror kept the tilt on the opposite side of the motion, which is what
+                // "the angle is wrong when it flips left/right" was about.
                 transform: 'translate3d(' + Math.round(leavingDir * -width * 0.42) + 'px,' +
-                  (frontTop + 10) + 'px,-150px) rotateY(' + (leavingDir * 16) + 'deg) rotate(' +
-                  (leavingDir * 6) + 'deg) scale(.86)',
+                  (frontTop + 10) + 'px,-150px) rotateY(' + (leavingDir * -16) + 'deg) rotate(' +
+                  (leavingDir * -6) + 'deg) scale(.86)',
                 opacity: 0.85,
                 offset: 0.5,
               },
