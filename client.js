@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.11'
+    const VERSION = '1.0.12'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -838,7 +838,15 @@ window.__ModuleLoader__.load({
       alignDeckBar(container)
       const frontHeight = Math.round(front.getBoundingClientRect().height)
       if (!frontHeight) return
-      const total = frontHeight + (order.length - 1) * (container.hasAttribute('data-panel-dock-strip') ? DECK_STEP_Y : DECK_PEEK)
+      let tallest = frontHeight
+      for (const id of order) {
+        const cell = tray.cells.get(id)
+        if (!cell) continue
+        tallest = Math.max(tallest, Math.round(cell.getBoundingClientRect().height))
+      }
+      deck.stackHeights = deck.stackHeights || {}
+      deck.stackHeights[key] = tallest
+      const total = tallest + (order.length - 1) * (container.hasAttribute('data-panel-dock-strip') ? DECK_STEP_Y : DECK_PEEK)
       const box = container.getBoundingClientRect()
       const room = box.top > 0 ? Math.max(0, Math.round(window.innerHeight - box.top - 8)) : 0
       // Only the band may cap: it has a fixed top. The sidebar stack is bottom-anchored,
@@ -1088,7 +1096,15 @@ window.__ModuleLoader__.load({
         bar.style.width = Math.round(frontBox.width) + 'px'
         bar.style.borderRadius = '12px 12px 0 0'
       }
-      const total = frontHeight + (n - 1) * step
+      // The stack is as tall as its TALLEST card, not as tall as the front one: otherwise
+      // a tall card promoted to the front was clipped by a container sized for a short
+      // predecessor, and the column jumped on every rotation. Left and right stacks keep
+      // their own maximum.
+      let tallest = frontHeight
+      order.forEach((id) => { tallest = Math.max(tallest, heights.get(id) || 0) })
+      deck.stackHeights = deck.stackHeights || {}
+      deck.stackHeights[key] = tallest
+      const total = tallest + (n - 1) * step
       deck.frontHeights = deck.frontHeights || {}
       deck.frontHeights[key] = frontHeight
       const box = container.getBoundingClientRect()
