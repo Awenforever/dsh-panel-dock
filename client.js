@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.15'
+    const VERSION = '1.0.16'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -758,7 +758,7 @@ window.__ModuleLoader__.load({
       const next = (from + step + order.length) % order.length
       // The card being replaced first leans out to the left and dims (the "turning over"
       // beat), then drops to the back of the stack; everything else moves up one slot.
-      deck.leaving[key] = { id: order[from], until: Date.now() + 170 }
+      deck.leaving[key] = { id: order[from], until: Date.now() + 170, dir: step >= 0 ? 1 : -1 }
       deck.front[key] = order[next]
       if (deck.resync) deck.resync()
       window.setTimeout(() => {
@@ -949,6 +949,9 @@ window.__ModuleLoader__.load({
       const heights = new Map()
       const leaving = deck.leaving[key]
       const leavingLive = Boolean(leaving && leaving.id && Date.now() < leaving.until)
+      // Wheel down sends the front card out towards "backwards" of the stack (left / down);
+      // wheel up mirrors it (right / up). Same beat, opposite direction.
+      const leavingDir = leaving && leaving.dir < 0 ? -1 : 1
       const n = order.length
       order.forEach((id, position) => {
         const el = tray.cells.get(id)
@@ -984,8 +987,9 @@ window.__ModuleLoader__.load({
             const anim = el.animate([
               { transform: 'translate3d(0px,' + frontTop + 'px,0)', opacity: 1, offset: 0 },
               {
-                transform: 'translate3d(' + Math.round(-width * 0.42) + 'px,' +
-                  (frontTop + 10) + 'px,-150px) rotateY(-16deg) rotate(-6deg) scale(.86)',
+                transform: 'translate3d(' + Math.round(leavingDir * -width * 0.42) + 'px,' +
+                  (frontTop + 10) + 'px,-150px) rotateY(' + (leavingDir * 16) + 'deg) rotate(' +
+                  (leavingDir * 6) + 'deg) scale(.86)',
                 opacity: 0.85,
                 offset: 0.5,
               },
@@ -1015,7 +1019,8 @@ window.__ModuleLoader__.load({
             const anim = el.animate([
               { transform: 'translateY(' + frontTop + 'px)', opacity: 1, offset: 0 },
               {
-                transform: 'translateY(' + (frontTop + Math.round(height * 0.34)) + 'px) scale(.9)',
+                transform: 'translateY(' +
+                  (frontTop + leavingDir * Math.round(height * 0.34)) + 'px) scale(.9)',
                 opacity: 0.9,
                 offset: 0.5,
               },

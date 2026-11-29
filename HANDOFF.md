@@ -1173,6 +1173,17 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 - 模糊 `9px → 14px`、`saturate(1.25)`；`inset 0 1px 0 rgba(255,255,255,.55)` 做顶部反光；
 - 底边线保留 `rgba(15,23,42,.09)`。
 
+**1.0.16（滚轮方向 ↔ 动画方向镜像）**
+
+用户确认的方案是 **B（对称）**：向上滚动时**仍由前卡动**，只是飞出方向取反。
+
+- `rotateDeck` 把 `dir = step >= 0 ? 1 : -1` 记进 `deck.leaving`；`syncDeck` 的离场关键帧用 `leavingDir` 乘到**位移/旋转**上。
+- 实测关键帧（右栏）：
+  - 向下：`translate3d(-202px, 38px, -150px) rotateY(16deg) rotate(6deg) scale(.86)` → **向左**飞出并缩小；
+  - 向上：`translate3d(+202px, 38px, -150px) rotateY(-16deg) rotate(-6deg) scale(.86)` → **向右**，其余完全镜像。
+  - 左栏：向下 `translateY(+34%h)`、向上 `translateY(-34%h)`。
+- 探针坑：我写的「自动暂停 animate」补丁带「已打过就跳过」判断，而上一轮脚本已把 `Element.prototype.animate` 还原 → 补丁没挂上，误报「动画没跑」。验证 WAAPI 时改为**无条件重装 wrapper**（`window.__pdOrigAnimate = window.__pdOrigAnimate || ...` 后直接赋值）。
+
 **1.0.15（不裁后排 —— 物理模型）**
 
 用户原话（把我上一版规则否掉）：「这是谁定的规则？这是我定的吗？你在物理世界把一张短的卡片放在长的卡片上面，长的卡片会只露出一个条吗？」
