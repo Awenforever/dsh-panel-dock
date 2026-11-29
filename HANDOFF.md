@@ -1173,6 +1173,20 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 - 模糊 `9px → 14px`、`saturate(1.25)`；`inset 0 1px 0 rgba(255,255,255,.55)` 做顶部反光；
 - 底边线保留 `rgba(15,23,42,.09)`。
 
+**1.0.11（卡片底色按侧反转 —— 操作者的原始设计）**
+
+用户原话：「左侧栏的底色是 #F9FAFB，右侧栏的底色是 #FFFFFF，所以左侧栏卡片底色用 #FFFFFF，右侧栏卡片底色用 #F9FAFB，我原本的设计是依赖这个来区分前背景的，不是你所谓的描边。」
+
+- 实现：`[data-panel-dock-left] [data-panel-dock-frame]{background:#fff !important}`、`[data-panel-dock-strip] [data-panel-dock-frame]{background:var(--dsw-specific-sidebar-fill) !important}`（frame 底色是内联样式，必须 `!important`）。
+- **撤掉 1.0.10 加上的 1px 描边环**：那是错误机制。`FRAME_STYLE.boxShadow` 回到纯 elevation `0 3px 12px rgba(0,0,0,.16)`，堆叠态前卡 `0 8px 20px`、后卡 `0 2px 8px`。
+- 实测：左卡 `rgb(255,255,255)`、右卡 `rgb(249,250,251)`。
+- **教训**：视觉问题先问「设计意图用什么机制区分前后景」，不要自己发明（我加的环=错解，浪费了一轮）。
+
+**1.0.8–1.0.10（堆叠态不悬停变透明 / 左侧下滑动画）**
+- 右侧堆叠时悬停**不做**透明处理：hover 规则限定 `[data-panel-dock-strip]:not([data-panel-dock-deck])`。
+- 左侧轮转改为微信式**竖向**：前卡**下滑 + 缩小**（中点 `translateY(frontTop + 34%h) scale(.9)`），再落回队尾，380ms 三段关键帧；实测离场卡高度 141→137、top 1193→1225→队尾。
+- WAAPI 守卫要判 `playState === 'running'` 而不是「动画对象是否存在」——被取消的动画永不清空槽位，导致之后每次轮转都静默跳过动画（实测 `getAnimations()` 里没有 380ms 项）。
+
 **1.0.5–1.0.7（脏角 + 遮罩对齐）**
 
 - **脏角**（用户截图 42×47 的角落糊成一团）：`clip-path` 原先按「固定细条高度」裁（右栏 `DECK_STEP_Y+6=11px`，比卡片圆角 12px 还小），等于**从圆角中间切开**，环线与圆角弧被切断 → 看起来脏。修法：**裁到前卡底边为止**（`inset(0 0 (own - (frontBottom - top)) 0)`），短于该值的后卡完全不裁，顶角与 1px 环保持完整。

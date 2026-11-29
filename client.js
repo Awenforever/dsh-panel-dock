@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.10'
+    const VERSION = '1.0.11'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -203,10 +203,7 @@ window.__ModuleLoader__.load({
       // radius, one shadow for every card. Values are the ones the cards themselves used
       // to write (Codex Advisor's shadow, measured: 0 3px 12px rgba(0,0,0,.16)); they are
       // the user's pick, so changing them needs the user, not a passing maintainer.
-      // The 1px ring belongs to every card: the fill (#f9fafb) is almost the sidebar's
-      // white, so without it a lone card (no deck, no neighbours) dissolves into the
-      // column -- that was the "only one card left and it turned grey" report.
-      boxShadow: '0 0 0 1px rgba(15,23,42,0.10), 0 3px 12px 0 rgba(0,0,0,0.16)',
+      boxShadow: '0 3px 12px 0 rgba(0,0,0,0.16)',
     }
 
     // A panel owns its own rectangle: the dock passes sizing through `style` and the
@@ -912,6 +909,8 @@ window.__ModuleLoader__.load({
           if (frame && frame.hasAttribute && frame.hasAttribute('data-panel-dock-frame')) {
             frame.style.boxShadow = FRAME_STYLE.boxShadow
           }
+          // (fill is per side, via CSS: sidebar #fff on a #f9fafb column, band #f9fafb on
+          // a #fff page -- the operator's contrast-by-inversion, not a border)
         }
         return
       }
@@ -1051,9 +1050,8 @@ window.__ModuleLoader__.load({
           // The ring matters more than the shadow: the card fill (#f9fafb) is nearly the
           // sidebar's white, so without an edge the rear cards dissolve into the column.
           frame.style.boxShadow = position === 0
-            ? '0 0 0 1px rgba(15,23,42,0.10), 0 8px 20px 0 rgba(0,0,0,0.16)'
-            : '0 0 0 1px rgba(15,23,42,0.10), 0 2px 8px 0 rgba(0,0,0,0.12)'
-          // (ring is in FRAME_STYLE now; the deck only varies the elevation)
+            ? '0 8px 20px 0 rgba(0,0,0,0.16)'
+            : '0 2px 8px 0 rgba(0,0,0,0.12)'
         }
         if (position === 0) frontHeight = Math.round(el.getBoundingClientRect().height)
       })
@@ -1543,6 +1541,12 @@ window.__ModuleLoader__.load({
       // Rear cards are visible but not operable: their controls (side toggle, refresh,
       // links) must not fire while the card sits behind. Clicks fall through to the card
       // body, which promotes that card to the front.
+      // The card tone is the INVERSE of its column: the sidebar is #f9fafb so its cards are
+      // white, the main page is #ffffff so band cards are #f9fafb. That is the contrast
+      // mechanism the operator designed; a ring was the wrong answer.
+      '[data-panel-dock-left] [data-panel-dock-frame]{background:#ffffff !important}',
+      '[data-panel-dock-strip] [data-panel-dock-frame]{',
+      'background:var(--dsw-specific-sidebar-fill,#f9fafb) !important}',
       '[data-panel-dock-deck] > [data-panel-dock-cell][data-panel-dock-rear] button,',
       '[data-panel-dock-deck] > [data-panel-dock-cell][data-panel-dock-rear] a,',
       '[data-panel-dock-deck] > [data-panel-dock-cell][data-panel-dock-rear] input,',
