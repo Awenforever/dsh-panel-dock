@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.7'
+    const VERSION = '1.0.10'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -203,7 +203,10 @@ window.__ModuleLoader__.load({
       // radius, one shadow for every card. Values are the ones the cards themselves used
       // to write (Codex Advisor's shadow, measured: 0 3px 12px rgba(0,0,0,.16)); they are
       // the user's pick, so changing them needs the user, not a passing maintainer.
-      boxShadow: '0 3px 12px 0 rgba(0,0,0,0.16)',
+      // The 1px ring belongs to every card: the fill (#f9fafb) is almost the sidebar's
+      // white, so without it a lone card (no deck, no neighbours) dissolves into the
+      // column -- that was the "only one card left and it turned grey" report.
+      boxShadow: '0 0 0 1px rgba(15,23,42,0.10), 0 3px 12px 0 rgba(0,0,0,0.16)',
     }
 
     // A panel owns its own rectangle: the dock passes sizing through `style` and the
@@ -680,7 +683,7 @@ window.__ModuleLoader__.load({
     const DECK_LEFT_PEEK = 24
     const DECK_PEEK = DECK_LEFT_PEEK
     const DECK_KEY = 'dsh.panel-dock.deck'
-    const deck = { on: null, front: { band: null, left: null }, order: { band: null, left: null }, resync: null, wheelAt: 0, leaving: { band: null, left: null } }
+    const deck = { on: null, front: { band: null, left: null }, order: { band: null, left: null }, resync: null, wheelAt: 0, leaving: { band: null, left: null }, leavingAnim: { band: null, left: null } }
 
     function deckOn() {
       if (deck.on === null) {
@@ -906,7 +909,9 @@ window.__ModuleLoader__.load({
           el.style.transformOrigin = ''
           el.removeAttribute('data-panel-dock-rear')
           const frame = el.firstElementChild
-          if (frame && frame.hasAttribute && frame.hasAttribute('data-panel-dock-frame')) frame.style.boxShadow = ''
+          if (frame && frame.hasAttribute && frame.hasAttribute('data-panel-dock-frame')) {
+            frame.style.boxShadow = FRAME_STYLE.boxShadow
+          }
         }
         return
       }
@@ -946,17 +951,73 @@ window.__ModuleLoader__.load({
         el.style.zIndex = String(200 - position)
         const isLeaving = leavingLive && leaving.id === id && position !== 0
         if (isLeaving && wechat) {
-          // WeChat's beat, frame by frame from the user's two screenshots: the front card
-          // shrinks and rotates away from the viewer (towards the back-right of the stack)
-          // rather than sliding flat. Z + rotateY is what makes it read as depth.
-          el.style.transition = 'transform 190ms cubic-bezier(.4,0,.2,1),opacity 190ms ease'
-          el.style.transform =
-            'translate3d(26%,-7%,-210px) rotateY(-30deg) rotate(-5deg) scale(.6)'
-          el.style.opacity = '0.45'
+          // Slide out to the LEFT while shrinking, then settle at the back of the stack.
+          // A CSS transition cannot turn a corner mid-flight (it interpolates straight to
+          // the target), which is why the card used to shrink in place; a keyframe
+          // animation with a midpoint gives the "toss it back under the pile" arc.
+          const slotTransform =
+            'translate3d(' + (position * DECK_STEP_X) + 'px,' +
+            ((n - 1 - position) * DECK_STEP_Y) + 'px,' + (-position * 26) + 'px)' +
+            ' rotateY(' + (-position * 2.4) + 'deg) rotate(' + (position * 0.5) + 'deg)'
+          el.style.transition = 'none'
+          el.style.transform = slotTransform
+          el.style.opacity = '1'
+          // Guard on playState, not on "an animation object exists": a cancelled or
+          // finished animation never clears the slot when its element is re-created, and
+          // every later rotation was silently skipped (measured: no 380ms animation in
+          // document.getAnimations() after the first click).
+          const running = deck.leavingAnim[key]
+          const busy = running && running.playState === 'running'
+          if (el.animate && !busy) {
+            const width = el.offsetWidth || 300
+            const frontTop = (n - 1) * DECK_STEP_Y
+            const anim = el.animate([
+              { transform: 'translate3d(0px,' + frontTop + 'px,0)', opacity: 1, offset: 0 },
+              {
+                transform: 'translate3d(' + Math.round(-width * 0.42) + 'px,' +
+                  (frontTop + 10) + 'px,-150px) rotateY(-16deg) rotate(-6deg) scale(.86)',
+                opacity: 0.85,
+                offset: 0.5,
+              },
+              { transform: slotTransform, opacity: 1, offset: 1 },
+            ], { duration: 380, easing: 'cubic-bezier(.3,.7,.25,1)' })
+            deck.leavingAnim[key] = anim
+            anim.onfinish = () => {
+              deck.leavingAnim[key] = null
+              try { anim.cancel() } catch (e) {}
+              el.style.transition = 'transform 260ms cubic-bezier(.2,.9,.25,1),opacity 160ms ease'
+            }
+          }
         } else if (isLeaving) {
-          el.style.transition = 'transform 170ms cubic-bezier(.4,0,.2,1),opacity 170ms ease'
-          el.style.transform = 'translateY(-42px) scale(.985)'
-          el.style.opacity = '0.55'
+          // Sidebar mirrors WeChat vertically: the front card slides DOWN while shrinking,
+          // then settles at the back (the top strip). Same keyframe trick as the band --
+          // a transition would interpolate straight to the target and read as "shrinking
+          // in place", which is what the user complained about.
+          const slotTransform = 'translateY(' + ((n - 1 - position) * DECK_PEEK) + 'px)'
+          el.style.transition = 'none'
+          el.style.transform = slotTransform
+          el.style.opacity = '1'
+          const running = deck.leavingAnim[key]
+          const busy = running && running.playState === 'running'
+          if (el.animate && !busy) {
+            const height = el.offsetHeight || 160
+            const frontTop = (n - 1) * DECK_PEEK
+            const anim = el.animate([
+              { transform: 'translateY(' + frontTop + 'px)', opacity: 1, offset: 0 },
+              {
+                transform: 'translateY(' + (frontTop + Math.round(height * 0.34)) + 'px) scale(.9)',
+                opacity: 0.9,
+                offset: 0.5,
+              },
+              { transform: slotTransform, opacity: 1, offset: 1 },
+            ], { duration: 360, easing: 'cubic-bezier(.3,.7,.25,1)' })
+            deck.leavingAnim[key] = anim
+            anim.onfinish = () => {
+              deck.leavingAnim[key] = null
+              try { anim.cancel() } catch (e) {}
+              el.style.transition = 'transform 220ms cubic-bezier(.2,.8,.2,1),opacity 160ms ease'
+            }
+          }
         } else if (wechat) {
           // Right band: a physical stack -- cards behind sit right, very slightly up and
           // pushed back on Z so the perspective does the shrinking, with a small Y-fan.
@@ -992,6 +1053,7 @@ window.__ModuleLoader__.load({
           frame.style.boxShadow = position === 0
             ? '0 0 0 1px rgba(15,23,42,0.10), 0 8px 20px 0 rgba(0,0,0,0.16)'
             : '0 0 0 1px rgba(15,23,42,0.10), 0 2px 8px 0 rgba(0,0,0,0.12)'
+          // (ring is in FRAME_STYLE now; the deck only varies the elevation)
         }
         if (position === 0) frontHeight = Math.round(el.getBoundingClientRect().height)
       })
@@ -1466,7 +1528,9 @@ window.__ModuleLoader__.load({
       // !important is required: the frame's background/border/shadow are written inline by
       // renderPanel, and an inline declaration beats a plain CSS rule (measured: the card
       // stayed opaque with the rule present).
-      '[data-panel-dock-strip] [data-panel-dock-cell]:hover > [data-panel-dock-frame]{',
+      // Stacked mode is for cycling cards: a card that fades while you reach for the
+      // wheel only adds noise, so the glass hover is limited to the plain column.
+      '[data-panel-dock-strip]:not([data-panel-dock-deck]) [data-panel-dock-cell]:hover > [data-panel-dock-frame]{',
       'background:color-mix(in srgb,var(--dsw-specific-sidebar-fill,#f9fafb) 34%,transparent) !important;',
       'border-color:transparent !important;box-shadow:none !important;}',
       // ---- deck ----
