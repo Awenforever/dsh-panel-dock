@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.19'
+    const VERSION = '1.0.21'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -931,13 +931,12 @@ window.__ModuleLoader__.load({
       }
       const wechat = container.hasAttribute('data-panel-dock-strip')
       container.setAttribute('data-panel-dock-deck', '')
-      if (wechat) {
-        container.style.perspective = '1100px'
-        container.style.transformStyle = 'preserve-3d'
-      } else {
-        container.style.perspective = ''
-        container.style.transformStyle = ''
-      }
+      // No 3D context: with `preserve-3d` the browser sorts children by their Z depth
+      // instead of by z-index, so a card that merely passed through a Z offset during its
+      // animation was painted UNDERNEATH the whole pile and then snapped back to its real
+      // layer when the animation ended. Flat transforms + z-index keep the order stable.
+      container.style.perspective = ''
+      container.style.transformStyle = ''
       bar.setAttribute('data-panel-dock-deck-on', '')
       // The "hidden" flag is set when a side has fewer than two cards; nothing used to
       // clear it when cards arrived later, so the strip stayed display:none forever
@@ -995,9 +994,13 @@ window.__ModuleLoader__.load({
                 // edge left (negative CSS rotation), moving right tilts it right. The old
                 // mirror kept the tilt on the opposite side of the motion, which is what
                 // "the angle is wrong when it flips left/right" was about.
-                transform: 'translate3d(' + Math.round(leavingDir * -width * 0.42) + 'px,' +
-                  (frontTop + 10) + 'px,-150px) rotateY(' + (leavingDir * -16) + 'deg) rotate(' +
-                  (leavingDir * -6) + 'deg) scale(.86)',
+                // No Z hop: with the container's perspective a negative Z read as "the card
+                // dropped to the very bottom of the pile", and the keyframe then had to
+                // travel all the way back to its slot -- that reversal is what looked like
+                // a teleport. A shorter, flat excursion keeps the same direction without
+                // leaving the plane the card belongs to.
+                transform: 'translate3d(' + Math.round(leavingDir * -width * 0.22) + 'px,' +
+                  (frontTop + 6) + 'px,0) rotate(' + (leavingDir * -3) + 'deg) scale(.94)',
                 opacity: 0.85,
                 offset: 0.5,
               },
