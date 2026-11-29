@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.12'
+    const VERSION = '1.0.14'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -672,7 +672,10 @@ window.__ModuleLoader__.load({
     // whole fan is only a couple of degrees wide.
     // Mostly horizontal: the stack fans to the right, so a card going to the back reads as
     // sliding sideways (WeChat's stack does), not as sliding up or down.
-    const DECK_STEP_Y = 5
+    // The step must clear the card radius, otherwise a rear card can only be clipped by
+    // slicing through its rounded corner (5px step vs 12px radius = the "dirty corner").
+    // 14px is the smallest step that keeps a whole corner and still reads as a stack.
+    const DECK_STEP_Y = 14
     const DECK_STEP_X = 12
     const DECK_ROT = 0.7
     const DECK_SCALE_STEP = 0.014
@@ -1047,7 +1050,10 @@ window.__ModuleLoader__.load({
         // strip was shorter than the radius (11px strip vs 12px radius), which is what
         // the "dirty corner" was.
         el.style.clipPath = ''
-        heights.set(id, Math.round(el.getBoundingClientRect().height))
+        // offsetHeight, not getBoundingClientRect(): clip-path percentages resolve against
+        // the UNSCALED box, while the rear cards carry a perspective scale, so using the
+        // visual rect made every rear card clip itself away entirely.
+        heights.set(id, el.offsetHeight)
         // Only the front card is live. The rear cards keep hit-testing (a press on a
         // strip promotes that card) but every control inside them is disabled by CSS,
         // so the side-toggle of a card behind cannot switch sides any more.
@@ -1061,7 +1067,7 @@ window.__ModuleLoader__.load({
             ? '0 8px 20px 0 rgba(0,0,0,0.16)'
             : '0 2px 8px 0 rgba(0,0,0,0.12)'
         }
-        if (position === 0) frontHeight = Math.round(el.getBoundingClientRect().height)
+        if (position === 0) frontHeight = el.offsetHeight
       })
       // Second pass: a rear card may stay visible down to the front card's bottom edge,
       // never further. Cards shorter than that are not clipped at all, so their top
@@ -1074,13 +1080,14 @@ window.__ModuleLoader__.load({
         const el = tray.cells.get(id)
         if (!el) return
         const top = (n - 1 - position) * step
-        // 2px of slack: the clip is computed from integer boxes while the cards are
-        // scaled by the perspective, so an exact cut left a 1-2px sliver of the rear card
-        // poking below the front card (seen in the screenshot).
-        const visible = Math.round(frontBottom - top) - 2
-        const own = heights.get(id) || 0
+        // A rear card shows exactly its own band -- the step plus 2px of slack -- never
+        // "as much as fits above the front card's bottom". With a short front card the old
+        // rule exposed 80+px of the card behind it, cut mid-content, which read as
+        // "the card got chopped"; the band is also what keeps its rounded corner whole.
+        const own = el.offsetHeight || heights.get(id) || 0
+        const visible = Math.max(0, Math.min(step + 2, frontBottom - top - 2))
         el.style.clipPath = own > visible + 1
-          ? 'inset(0px 0px ' + (own - visible) + 'px 0px)'
+          ? 'inset(0px 0px ' + Math.round(own - visible) + 'px 0px)'
           : ''
       })
       // The affordance belongs to the card the user is looking at, not to the column:
