@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.31'
+    const VERSION = '1.0.34'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -212,6 +212,73 @@ window.__ModuleLoader__.load({
       darkCache.dark = dark
       return dark
     }
+
+    // --- theme contract (dock side) -------------------------------------------------
+    // Dock owns the card SURFACE (background, border, radius, shadow) and publishes the
+    // theme to the cards; cards own their inner content and read these instead of hardcoding
+    // colours. Signals, in priority order: data-pd-theme > prefers-color-scheme > currentColor.
+    const THEME_TOKENS = {
+      light: {
+        border: 'rgba(15,23,42,0.08)', fg: 'rgb(15,17,21)',
+        muted: 'rgba(15,17,21,0.55)', surface2: 'rgba(15,17,21,0.04)',
+      },
+      dark: {
+        border: 'rgba(255,255,255,0.10)', fg: 'rgb(232,234,237)',
+        muted: 'rgba(232,234,237,0.60)', surface2: 'rgba(255,255,255,0.07)',
+      },
+    }
+    const stampTheme = () => {
+      const dark = hostIsDark()
+      const base = THEME_TOKENS[dark ? 'dark' : 'light']
+      // Semantic colours live here because the host's --dsw-alias-state-* are tuned for the
+      // host surface, not for the dock card fill; cards asked for a stable set.
+      // Semantic colours belong to the dock: the host's state palette is tuned for the host
+      // surface, not for the card fill. success/error are aliases of ok/danger so cards can
+      // use either naming.
+      const tokens = dark
+        ? { ...base, ok: 'rgb(74,222,128)', warn: 'rgb(251,191,36)', danger: 'rgb(248,113,113)', idle: 'rgba(232,234,237,0.55)', accent: 'rgb(96,165,250)', track: 'rgba(255,255,255,0.14)', shadow: '0 4px 16px rgba(0,0,0,0.55)' }
+        : { ...base, ok: 'rgb(34,197,94)', warn: 'rgb(217,119,6)', danger: 'rgb(239,68,68)', idle: 'rgba(15,17,21,0.55)', accent: 'rgb(37,99,235)', track: 'rgba(15,23,42,0.08)', shadow: '0 3px 12px rgba(0,0,0,0.16)' }
+      tokens.success = tokens.ok
+      tokens.error = tokens.danger
+      // Also on :root: internal overlays and portals do not live inside the frame and would
+      // otherwise inherit nothing (Loci's map tip / peek are exactly that case).
+      const root = document.documentElement
+      root.setAttribute('data-pd-theme', dark ? 'dark' : 'light')
+      Object.keys(tokens).forEach((k) => {
+        const name = k === 'ok' || k === 'warn' || k === 'danger' || k === 'idle' ||
+          k === 'success' || k === 'error' || k === 'accent' || k === 'track' || k === 'shadow'
+          ? '--pd-card-' + k
+          : (k === 'surface2' ? '--pd-card-surface-2' : (k === 'border' || k === 'fg' || k === 'muted' ? '--pd-card-' + k : null))
+        if (name) root.style.setProperty(name, tokens[k])
+      })
+      const frames = document.querySelectorAll('[data-panel-dock-frame]')
+      for (let i = 0; i < frames.length; i++) {
+        const frame = frames[i]
+        const inLeft = Boolean(frame.closest('[data-panel-dock-left]'))
+        const bg = dark
+          ? (inLeft ? '#2e3135' : '#232528')
+          : (inLeft ? '#ffffff' : (THEME_TOKENS.light.bgRight || 'rgb(249,250,251)'))
+        frame.setAttribute('data-pd-theme', dark ? 'dark' : 'light')
+        if (dark) frame.setAttribute('data-pd-dark', '')
+        else frame.removeAttribute('data-pd-dark')
+        const s = frame.style
+        s.setProperty('--pd-card-bg', bg)
+        s.setProperty('--pd-card-fg', tokens.fg)
+        s.setProperty('--pd-card-muted', tokens.muted)
+        s.setProperty('--pd-card-border', tokens.border)
+        s.setProperty('--pd-card-surface-2', tokens.surface2)
+        s.setProperty('--pd-card-ok', tokens.ok)
+        s.setProperty('--pd-card-warn', tokens.warn)
+        s.setProperty('--pd-card-danger', tokens.danger)
+        s.setProperty('--pd-card-idle', tokens.idle)
+        s.setProperty('--pd-card-success', tokens.success)
+        s.setProperty('--pd-card-error', tokens.error)
+        s.setProperty('--pd-card-accent', tokens.accent)
+        s.setProperty('--pd-card-track', tokens.track)
+        s.setProperty('--pd-card-shadow', tokens.shadow)
+      }
+    }
+    const themeTimer = setInterval(() => { try { stampTheme() } catch (e) {} }, 2000)
 
     const FRAME_STYLE = {
       boxSizing: 'border-box',
@@ -1638,7 +1705,9 @@ window.__ModuleLoader__.load({
       // !important is deliberate and scoped: the card's own `.card-root` rule has equal
       // specificity and lands later in the cascade, so without it the frame keeps a box
       // inside a box (verified: padding/border/radius survived the plain rule).
-      '[data-panel-dock-frame] > *{padding:0 !important;margin:0 !important;border:0 !important;',
+      // Only the SURFACE is flattened. Padding and margin are the card's own layout and stay
+      // untouched: USTC-Quota's root carries 6px 8px and its content touches the edges without it.
+      '[data-panel-dock-frame] > *{border:0 !important;',
       'border-radius:0 !important;background:transparent !important;box-shadow:none !important;}',
       // ---- affordance: the card edge drops into a gradient band ----
       // The affordance is a glass overlay, not a row: it takes no layout space, sits on
