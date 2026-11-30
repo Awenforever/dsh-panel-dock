@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.23'
+    const VERSION = '1.0.26'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -190,6 +190,29 @@ window.__ModuleLoader__.load({
     // Cards that opt in with `frame: true` hand the rectangle to the dock: one token set,
     // one radius, one border, so three cards cannot end up in three different greys. The
     // default stays off -- the dock must not repaint a card that draws itself.
+    // The host exposes no theme attribute and no surface tokens (verified: empty --dsw-* set,
+    // no data-theme, color-scheme:light), so the theme is read from what is actually painted:
+    // a dark page background means dark mode. Cards then switch to their dark palette.
+    const darkCache = { at: 0, dark: false }
+    const hostIsDark = () => {
+      const now = Date.now()
+      if (now - darkCache.at < 500) return darkCache.dark
+      let dark = false
+      try {
+        const bg = getComputedStyle(document.body).backgroundColor || ''
+        const m = bg.match(/rgba?\(([^)]+)\)/)
+        if (m) {
+          const p = m[1].split(',').map((v) => parseFloat(v))
+          const a = p.length > 3 ? p[3] : 1
+          const lum = (0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]) / 255
+          dark = a > 0.1 && lum < 0.45
+        }
+      } catch (e) {}
+      darkCache.at = now
+      darkCache.dark = dark
+      return dark
+    }
+
     const FRAME_STYLE = {
       boxSizing: 'border-box',
       width: '100%',
@@ -1044,14 +1067,23 @@ window.__ModuleLoader__.load({
           // pushed back on Z so the perspective does the shrinking, with a small Y-fan.
           // Cards that have been pushed back sit at the BACK-LEFT, not back-right, and the
           // front card stays perfectly upright (position 0 => no rotation, no scale).
-          const x = -position * DECK_STEP_X
-          const y = (n - 1 - position) * DECK_STEP_Y
+          // Alignment experiment: 'flow' keeps the current offset+step cascade; 'top-left'
+          // pins every card's top-left corner on one point (fan by rotation only);
+          // 'bottom-left' pins the bottom-left corner instead. Switchable at runtime via
+          // window.__pdDeckAlign so the three can be compared without reinstalling.
+          const align = (typeof window !== 'undefined' && window.__pdDeckAlign) || 'flow'
+          const x = align === 'flow' ? -position * DECK_STEP_X : 0
+          const y = align === 'flow' ? (n - 1 - position) * DECK_STEP_Y : 0
+          el.style.transformOrigin = align === 'top-left'
+            ? '0% 0%'
+            : (align === 'bottom-left' ? '0% 100%' : '50% 0%')
           el.style.transition = 'transform 260ms cubic-bezier(.2,.9,.25,1),opacity 160ms ease'
           // Flat tilt only: WeChat's rear slivers show a straight diagonal edge, with no
           // perspective foreshortening, and the front card has none at all.
+          const tilt = align === 'flow' ? DECK_REAR_TILT : DECK_REAR_TILT * 2
           el.style.transform =
             'translate3d(' + x + 'px,' + y + 'px,0)' +
-            ' rotate(' + (-position * DECK_REAR_TILT) + 'deg)'
+            ' rotate(' + ((align === 'bottom-left' ? 1 : -1) * position * tilt) + 'deg)'
           el.style.opacity = '1'
         } else {
           // Sidebar: narrow and never overlapping the transcript, so it keeps the flat
@@ -1073,9 +1105,12 @@ window.__ModuleLoader__.load({
         else el.setAttribute('data-panel-dock-rear', '')
         const frame = el.firstElementChild
         if (frame && frame.hasAttribute && frame.hasAttribute('data-panel-dock-frame')) {
-          frame.style.boxShadow = position === 0
-            ? '0 8px 20px 0 rgba(0,0,0,0.16)'
-            : '0 2px 8px 0 rgba(0,0,0,0.12)'
+          const dark = hostIsDark()
+          if (dark) frame.setAttribute('data-pd-dark', '')
+          else frame.removeAttribute('data-pd-dark')
+          frame.style.boxShadow = dark
+            ? (position === 0 ? '0 8px 20px 0 rgba(0,0,0,0.62)' : '0 2px 8px 0 rgba(0,0,0,0.46)')
+            : (position === 0 ? '0 8px 20px 0 rgba(0,0,0,0.16)' : '0 2px 8px 0 rgba(0,0,0,0.12)')
         }
         if (position === 0) frontHeight = el.offsetHeight
       })
@@ -1558,9 +1593,20 @@ window.__ModuleLoader__.load({
       // The card tone is the INVERSE of its column: the sidebar is #f9fafb so its cards are
       // white, the main page is #ffffff so band cards are #f9fafb. That is the contrast
       // mechanism the operator designed; a ring was the wrong answer.
+      // The card tone is derived from the host token, not hardcoded: `#ffffff` in dark mode
+      // is a glaring white card under light text (the unreadable state on the dark build).
+      // Light theme: sidebar #f9fafb -> card almost white; band #fff -> card #f9fafb.
+      // Dark theme: both lift a little off the surrounding surface instead of going white.
       '[data-panel-dock-left] [data-panel-dock-frame]{background:#ffffff !important}',
       '[data-panel-dock-strip] [data-panel-dock-frame]{',
-      'background:var(--dsw-specific-sidebar-fill,#f9fafb) !important}',
+      'background:color-mix(in srgb,var(--dsw-specific-sidebar-fill,#f9fafb) 94%,#ffffff) !important}',
+      // Dark palette: `#ffffff` under the light text of a dark host is the unreadable state.
+      // These are keyed on the attribute the renderer sets from hostIsDark().
+      '[data-panel-dock-frame][data-pd-dark]{',
+      'background:#26282b !important;border-color:rgba(255,255,255,.10) !important;',
+      'box-shadow:0 3px 12px 0 rgba(0,0,0,.55) !important;color-scheme:dark}',
+      '[data-panel-dock-left] [data-panel-dock-frame][data-pd-dark]{background:#2e3135 !important}',
+      '[data-panel-dock-strip] [data-panel-dock-frame][data-pd-dark]{background:#232528 !important}',
       '[data-panel-dock-deck] > [data-panel-dock-cell][data-panel-dock-rear] button,',
       '[data-panel-dock-deck] > [data-panel-dock-cell][data-panel-dock-rear] a,',
       '[data-panel-dock-deck] > [data-panel-dock-cell][data-panel-dock-rear] input,',
