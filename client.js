@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.34'
+    const VERSION = '1.0.35'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -244,6 +244,9 @@ window.__ModuleLoader__.load({
       // otherwise inherit nothing (Loci's map tip / peek are exactly that case).
       const root = document.documentElement
       root.setAttribute('data-pd-theme', dark ? 'dark' : 'light')
+      // :root gets a neutral default too: a card rendered outside a frame (or a portal) has no
+      // frame to read --pd-card-bg from. Per-frame values still win inside the frame.
+      root.style.setProperty('--pd-card-bg', dark ? '#26282b' : 'rgb(249,250,251)')
       Object.keys(tokens).forEach((k) => {
         const name = k === 'ok' || k === 'warn' || k === 'danger' || k === 'idle' ||
           k === 'success' || k === 'error' || k === 'accent' || k === 'track' || k === 'shadow'

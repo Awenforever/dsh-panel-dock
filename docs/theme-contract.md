@@ -58,6 +58,7 @@
 **语义色归 dock 管**：卡片不再用宿主 `--dsw-alias-state-*` 作为主来源。
 
 **浮层/portal**：`data-pd-theme` 与全部 `--pd-card-*` 同时打在 `:root` 与 frame 上，frame 外也能读到。
+`:root` 上的 `--pd-card-bg` 是中性默认值（light `rgb(249,250,251)` / dark `#26282b`）；frame 内的值随左右栏不同（left 更亮），以 frame 为准。
 
 ## 5. 协商记录
 
