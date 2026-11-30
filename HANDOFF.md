@@ -1181,6 +1181,14 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 - **新增"入场"动画**：新前卡从上一个槽位 `translate3d(-18px, …, 0) scale(.972)` 用 300ms 落到前位（之前它是瞬变）。
 - 仍保持平面（无 Z / rotateY），层序只由 z-index 决定。
 
+**1.0.24–1.0.31（深色调色板 + 对齐实验，最终：flow 布局、零倾角）**
+
+- 深色：宿主**不暴露主题**（`--dsw-*` 全空、无 `data-theme`、`color-scheme:light`），原写死 `#ffffff` 在深色下不可读。改为 `hostIsDark()` 读 `body` 背景亮度，给 frame 打 `data-pd-dark`，深色用 `#26282b` / 左边栏 `#2e3135` / 右带 `#232528`、描边 `rgba(255,255,255,.10)`、阴影 `rgba(0,0,0,.55)`。
+- 对齐实验结论（几何事实）：前卡 170px、后卡 124/86px。**角点真重合时后卡整个蜷在前卡轮廓内**（5° 只抬高 ~42px），所以「左上/左下角点对齐」看不到任何东西；把底边先对齐也一样。真正可行的是沿边错开（`left-edge`）或保留 flow 偏移。
+- **最终决定（用户）**：保留 flow 布局（左移 18、上移 14），**倾角归零**（`DECK_REAR_TILT = 0`，全部正立）。
+- 运行时开关 `window.__pdDeckAlign` 仍保留（`flow` / `top-left` / `bottom-left` / `left-edge`），默认 `flow`，后续可删。
+- **编码事故（两次）**：`Get-Content | Set-Content` 在 PS 5.1 下把 UTF-8 源码写成乱码（`鏆傛棤闈㈡澘`），一次引号被打断导致 `node --check` 失败、插件加载不出来（截图里卡片全消失）。恢复：`git checkout -- client.js`。**源码只用 edit/write 或 git**。
+
 **1.0.20–1.0.21（向上滚时卡片"沉到底层再瞬移"——3D 上下文导致）**
 
 用户现象：「鼠标向上滚时，前卡在整个动画期间都显示为第三位（被原本底部的卡盖住），落定后才瞬移为第二位」。
@@ -1349,5 +1357,3 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 
 **④ CardFrame（`frame: true`，opt-in）**：dock 接管矩形——`--dsw-specific-sidebar-fill` 底、`1px --dsw-alias-border-l1`、radius 12、padding `10px 9px 8px`、`0 1px 2px rgba(0,0,0,.04)` 阴影（只按底色调颜色，符合 §11）。
 - 默认 **false**：dock 不得替卡片改配色（§11），只有卡片显式 opt-in 才算它同意。
-- dock 会**强制拉平**卡片直接子元素（`padding/margin/border/radius/background/box-shadow → 0`，带 `!important`）：`.card-root` 的规则与本规则同优先级且后落，不加 `!important` 会留下「框中框」（实测：frame 280×168 内套 `loci-card-root` 261×149，白底圆角）。
-- 实测：`data-panel-dock-frame` 280×149、`padding 10px 9px 8px`、`radius 12px`、`bg rgb(249,250,251)`，子元素全零 —— 与 USTC 卡同色。
