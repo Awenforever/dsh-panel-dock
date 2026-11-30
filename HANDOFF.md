@@ -1181,6 +1181,24 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 - **新增"入场"动画**：新前卡从上一个槽位 `translate3d(-18px, …, 0) scale(.972)` 用 300ms 落到前位（之前它是瞬变）。
 - 仍保持平面（无 Z / rotateY），层序只由 z-index 决定。
 
+**1.0.32–1.0.35（主题契约：深浅色职责边界，与卡片作者协商定稿）**
+
+用户要求「和现有的三个卡片的会话协商，从长远/扩展性/规范化定清职责边界」。实际协商结果：
+
+| 归属 | panel-dock | 卡片 |
+|---|---|---|
+| 外框 | 背景/1px 描边/圆角 12/阴影/主题判定 | 不得自绘外框 |
+| 内部 | 提供变量，不干预布局 | 排布、内部块、进度条、徽标 |
+| 配色 | 语义色由 dock 拥有 | 用 `--pd-card-*` 或 `currentColor` 派生，不写死颜色 |
+
+- 契约文档：`docs/theme-contract.md`（含协商记录）。
+- dock 在 **frame 与 `:root`** 同时发布：`data-pd-theme`、`--pd-card-bg/fg/muted/border/surface-2`、
+  `ok/success`、`warn`、`danger/error`、`idle`、`accent`、`track`、`shadow`；每 2s 重新盖章（覆盖宿主切主题后未重渲染的卡片）。
+- **flatten 只清表面**（border/border-radius/background/box-shadow），**不动 padding/margin**——之前把卡片根节点的 padding 也清零，USTC 的 6px 8px 被吃掉（他们指出后修）。
+- 协商采纳：USTC 要 accent（主按钮）与语义色；Loci 要 `--pd-card-shadow`/`--pd-card-track` 且变量要在 `:root`（浮层/portal 不在 frame 内）。
+- 结果：DSH-Loci `b49d120`、dsh-ustc-provider-manager `0.6.49` 均已改绑并附契约测试；Codex Advisor 无存活会话，文档 + 黑板留档。
+- 安装疏漏：曾只更新 profile 的 client.js 未同步 package.json → 版本号显示 1.0.27，已修（两文件一起拷）。
+
 **1.0.24–1.0.31（深色调色板 + 对齐实验，最终：flow 布局、零倾角）**
 
 - 深色：宿主**不暴露主题**（`--dsw-*` 全空、无 `data-theme`、`color-scheme:light`），原写死 `#ffffff` 在深色下不可读。改为 `hostIsDark()` 读 `body` 背景亮度，给 frame 打 `data-pd-dark`，深色用 `#26282b` / 左边栏 `#2e3135` / 右带 `#232528`、描边 `rgba(255,255,255,.10)`、阴影 `rgba(0,0,0,.55)`。
@@ -1350,10 +1368,3 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 坑：条是 `position:absolute`，容器静态定位时会以视口为参照 → 实测跑到 `y=-6`（点不到）。修法：创建条时若 `getComputedStyle(container).position === "static"` 则设 `relative`。
 
 **0.7.7/0.7.8 三条用户反馈的修正**（都很具体，别再犯）：
-1. **「点了没反应」= 右带的条根本收不到点击**。带子是 `pointer-events:none`，条作为子元素**继承**了它；左栏栈没这个问题，所以我之前只在左栏验证过。修法：条上显式 `pointer-events:auto`。实测：右带点一次 `localStorage=1 / deck=true`，再点回 `0 / false`。
-2. **「常驻 / 顶部变高」**：原来 `top:-6px` 在列外、且常驻 `opacity .35`，看起来像给列加了高度。现在：`top:0`（压在列顶、不占布局）、静止 `opacity:0` 的 10px 透明感应区，悬停才显形。实测悬停前后 `bandTop`、`cardTop` 均为 121 —— **布局零变化**。
-3. **「太细 / 玻璃感」**：悬停时 32px 高、左右各外扩 4px，`backdrop-filter: blur(7px) saturate(1.15)` + `rgba(18,20,24,.72→.30)` 渐变 + 三个白色 chevron（`drop-shadow` 提对比）。第一版 `.46` 的黑在浅色卡上变灰、白箭头几乎看不见，加深后才读得出来。
-4. 牌堆开启时 chevron 转 90°（`rotate(-45deg)`）表示「拆回并列」。
-
-**④ CardFrame（`frame: true`，opt-in）**：dock 接管矩形——`--dsw-specific-sidebar-fill` 底、`1px --dsw-alias-border-l1`、radius 12、padding `10px 9px 8px`、`0 1px 2px rgba(0,0,0,.04)` 阴影（只按底色调颜色，符合 §11）。
-- 默认 **false**：dock 不得替卡片改配色（§11），只有卡片显式 opt-in 才算它同意。
