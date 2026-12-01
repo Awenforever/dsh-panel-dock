@@ -14,7 +14,7 @@
 | 文字颜色 | 继承宿主 label 色；提供 `--pd-card-fg`/`--pd-card-muted` | 用变量或 `currentColor` |
 
 硬规则（卡片侧）：
-1. 卡片根节点**不得**画背景/描边/圆角/阴影（dock 会 flatten 掉；padding/margin 不受影响，保留自己的）。
+1. 卡片根节点**不得**画背景/描边/圆角/阴影，**也不得自带外框内边距**：dock 的 frame 已提供 10px 9px 8px，卡片根节点在 frame 内会被强制 padding:0 / margin:0（内部块的 padding 不受影响）。理由：两张卡各带 6/8 与 10/9/8 内边距时，头部相对卡片边缘分别内缩 17/18/9px，视觉上「头部没对齐」。
 2. 不写死 `#fff`/`#f9fafb`/`#000`；用变量，兜底链可写 `var(--pd-card-fg, var(--dsw-alias-…, #hex))`。
 3. 不假设底色是白色。
 
@@ -65,3 +65,19 @@
 - DSH-USTC-Quota：同意 1–4；要求保留根节点 padding（已修 flatten 规则）、变量可继承、语义色与 accent（已提供）。
 - DSH-Loci：同意 1–4；要求 `--pd-card-shadow`、`--pd-card-track`、`:root` 也盖章、语义色归属明确（均已提供/明确）。
 - Codex Advisor：无存活会话，已在公共黑板留档（post-1796059979429-p4q3go）。
+## 6. 头部标准（--pd-header-*，1.0.39 起）
+
+三张卡原本各写一套，实测差异：图标盒 13 / 14 / 13，版本字号 8.5 / 9 / 8.5，标题 line-height 13px（Codex 显式）与默认（其余），加上根 padding 叠加，导致同一列里头部看起来没对齐。
+
+统一值（dock 在 :root 发布）：
+
+| 变量 | 值 | 说明 |
+|---|---|---|
+| --pd-header-gap | 6px | 图标-标题-版本的间距 |
+| --pd-header-mark | 14px | 图标盒尺寸 |
+| --pd-header-title-size / -weight | 13px / 700 | 标题 |
+| --pd-header-version-size | 9px | 版本号（与标题同行、垂直居中） |
+| --pd-header-actions-gap | 5px | 右侧动作区间距 |
+| --pd-header-bottom | 6px | 头部与正文之间 |
+
+约定：头部行 display:flex; align-items:center; gap:var(--pd-header-gap)；图标盒固定 --pd-header-mark（glyph 居中）；标题 font: var(--pd-header-title-weight) var(--pd-header-title-size)/1.2；版本 font-size: var(--pd-header-version-size); line-height: 1.2，不要另设 line-height 覆盖。
