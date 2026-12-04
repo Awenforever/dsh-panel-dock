@@ -1181,6 +1181,20 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 - **新增"入场"动画**：新前卡从上一个槽位 `translate3d(-18px, …, 0) scale(.972)` 用 300ms 落到前位（之前它是瞬变）。
 - 仍保持平面（无 Z / rotateY），层序只由 z-index 决定。
 
+**1.0.40–1.0.41（堆叠顺序被重置 + 左栈底部多余空白）**
+
+**1.0.40 顺序重置**：前台卡只存在模块内存 `deck.front = {band,left}`，没有持久化。
+- 页面重载 / 客户端热更新 → 新模块 → 归零；
+- 前台卡某一刻不在 `ids` 里（卡片卸载重挂、dispose 原生条目）→ `indexOf < 0` → 回落 `ids[0]`。
+修法：`localStorage["dsh.panel-dock.front"]` 每侧记一个 id，切换时立即写入、初始化时读回；只有真不在 dock 里才回落，且回落结果也写回。
+
+**1.0.41 左栈底部空白**：容器高度算成 `最高卡 + (n-1)*台阶`，但**前卡本身已经偏移了 (n-1)*台阶**，于是多算一段。
+三张卡、左栈台阶 24 → 多出 **48px** 死白，正好压在账户行上方（用户报告「底部多余空白」）。
+修法：容器高度 = **各卡「顶部偏移 + 自身高度」的最大值**（= 最低那张的底边）：
+- `syncDeck`：`bottom = max((n-1-position)*step + h)`；
+- `refreshDeckHeight`：直接用实测 `cell.getBoundingClientRect().bottom - containerTop`。
+实测修复后前卡圆角完整、底部与账户行之间只剩宿主自身的自然间距（约 15px）。
+
 **1.0.32–1.0.35（主题契约：深浅色职责边界，与卡片作者协商定稿）**
 
 用户要求「和现有的三个卡片的会话协商，从长远/扩展性/规范化定清职责边界」。实际协商结果：
@@ -1359,12 +1373,3 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 
 **② 牌堆（deck）**：`localStorage["dsh.panel-dock.deck"] = "1"` 打开；两侧都支持。
 - 几何：前卡整张可见，其余各露 **24px** 细条叠在上方；容器高 = 前卡高 + 24×(N-1)，`transition: height 200ms`。
-- 交互：容器内**滚轮**换前卡（`deltaY>0` 前进/`<0` 后退，130ms 节流）；**点细条**直接把那张提到最前。
-- 平滑：位移只用 `transform: translateY()`（合成层），高度只变一次；后卡用 `clip-path: inset(0 0 calc(100% - 24px) 0)` 剪成细条——不剪的话后排高卡会从前卡底部露出（实测 222px 后排 在 170px 前卡下溢出 28px）。
-- 高度跟随：`ResizeObserver` 观察所有 cell，前卡长高时容器高度重算（首次测量会偏小：loci 卡 128→170，导致前卡被自己的容器裁掉）。
-- 实测（1440×900）：滚轮下 → 前卡 `loci-memory`→`ustc-quota`、容器 `218px`→`270px`；滚轮上复原；点第二条细条 → `ustc-quota` 到前。右带同样工作（3 张、`h=218px`）。
-
-**③ 悬停开关（affordance）**：列顶部 `-6px` 处一条 6px 的 `[data-panel-dock-deck-bar]`，悬停展开到 `26px`、`opacity .35→1`，黑色渐变 + 三个向下游动的 chevron（`pdDeckChevron`，`prefers-reduced-motion` 关闭动画）；点击切换牌堆/并列并持久化。**只有该侧 ≥2 张卡时才显示。**
-坑：条是 `position:absolute`，容器静态定位时会以视口为参照 → 实测跑到 `y=-6`（点不到）。修法：创建条时若 `getComputedStyle(container).position === "static"` 则设 `relative`。
-
-**0.7.7/0.7.8 三条用户反馈的修正**（都很具体，别再犯）：

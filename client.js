@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.40'
+    const VERSION = '1.0.41'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -976,15 +976,23 @@ window.__ModuleLoader__.load({
       alignDeckBar(container)
       const frontHeight = Math.round(front.getBoundingClientRect().height)
       if (!frontHeight) return
+      // Same rule as syncDeck: the box ends at the lowest card bottom, using each cell's real
+      // offset inside the container (a card's own height alone over-counts by its step).
+      const step = container.hasAttribute('data-panel-dock-strip') ? DECK_STEP_Y : DECK_PEEK
+      let bottom = frontHeight
       let tallest = frontHeight
+      const containerTop = container.getBoundingClientRect().top
       for (const id of order) {
         const cell = tray.cells.get(id)
         if (!cell) continue
-        tallest = Math.max(tallest, Math.round(cell.getBoundingClientRect().height))
+        const box = cell.getBoundingClientRect()
+        if (!box.height) continue
+        tallest = Math.max(tallest, Math.round(box.height))
+        bottom = Math.max(bottom, Math.round(box.bottom - containerTop))
       }
       deck.stackHeights = deck.stackHeights || {}
       deck.stackHeights[key] = tallest
-      const total = tallest + (order.length - 1) * (container.hasAttribute('data-panel-dock-strip') ? DECK_STEP_Y : DECK_PEEK)
+      const total = bottom
       const box = container.getBoundingClientRect()
       const room = box.top > 0 ? Math.max(0, Math.round(window.innerHeight - box.top - 8)) : 0
       // Only the band may cap: it has a fixed top. The sidebar stack is bottom-anchored,
@@ -1257,11 +1265,21 @@ window.__ModuleLoader__.load({
       // a tall card promoted to the front was clipped by a container sized for a short
       // predecessor, and the column jumped on every rotation. Left and right stacks keep
       // their own maximum.
-      let tallest = frontHeight
-      order.forEach((id) => { tallest = Math.max(tallest, heights.get(id) || 0) })
+      // The container ends where the LOWEST card bottom ends, computed from each card's own
+      // offset: "tallest + (n-1)*step" double-counted, because the front card already sits
+      // (n-1)*step further down. In the sidebar that surplus showed up as dead space between
+      // the stack and the account row.
+      let bottom = 0
+      order.forEach((id, position) => {
+        const h = heights.get(id) || 0
+        if (h > 0) bottom = Math.max(bottom, (n - 1 - position) * step + h)
+      })
+      // The front card is translated by 0 (position 0), so it contributes its own height only.
+      bottom = Math.max(bottom, frontHeight)
+      const tallest = frontHeight
       deck.stackHeights = deck.stackHeights || {}
       deck.stackHeights[key] = tallest
-      const total = tallest + (n - 1) * step
+      const total = bottom
       deck.frontHeights = deck.frontHeights || {}
       deck.frontHeights[key] = frontHeight
       const box = container.getBoundingClientRect()
