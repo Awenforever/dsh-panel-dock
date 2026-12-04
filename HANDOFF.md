@@ -1181,6 +1181,15 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 - **新增"入场"动画**：新前卡从上一个槽位 `translate3d(-18px, …, 0) scale(.972)` 用 300ms 落到前位（之前它是瞬变）。
 - 仍保持平面（无 Z / rotateY），层序只由 z-index 决定。
 
+**1.0.42（收尾：移除调试钩子，测试修绿）**
+
+- 删掉 `window.__pdForceColumn`（临时强制非堆叠截图用）与 `window.__pdDeckAlign`（对齐实验开关）及其分支；
+  右栏级联固定为「左移 DECK_STEP_X/层、上移 DECK_STEP_Y/层、rotate(-DECK_REAR_TILT°/层)」。
+- 测试漂移守卫两处过时断言修正：
+  1. `const VERSION = '0\.7\.\d+'` → 只校验 semver（原断言让每次发版都变红）；
+  2. `const DECK_PEEK = 24` → `const DECK_LEFT_PEEK = 24`（现为别名）。
+- **11/11 通过**，`node --check` 通过，装到 desktop profile（`dep=file:.../dsh-panel-dock-1.0.42.tgz`，无 BOM）。
+
 **1.0.40–1.0.41（堆叠顺序被重置 + 左栈底部多余空白）**
 
 **1.0.40 顺序重置**：前台卡只存在模块内存 `deck.front = {band,left}`，没有持久化。
@@ -1361,15 +1370,3 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 差的是**颜色**（偏移/模糊三张本来就是 `0 3px 12px`）。按 §11「阴影只允许按底色调颜色、不动偏移与模糊」，dock 只改颜色。
 
 **结构变化（0.8.0）**：`frame` 从 opt-in 改为**默认由 dock 接管**，卡片用 `frame: false` 退出。所有卡片统一为：底 `--dsw-specific-sidebar-fill`、1px `--dsw-alias-border-l1`、radius 12、padding `10px 9px 8px`、shadow `0 3px 12px rgba(0,0,0,.16)`，直接子元素被强制拉平。
-
-**0.8.1 踩到的坑**：registry 挂在 `window.__dshPanelDockRegistry`，**跨 client 热更新存活**；0.7.x 写入的记录里 `frame` 已经是 `false`（旧默认），改成默认 true 后两张卡仍自绘。修法：记录里增加 `frameDeclared`，无此字段的旧记录按新默认处理（`frameEnabled()`）。**教训：改默认值时必须考虑 window 上存活的旧记录。**
-
-实测（0.8.1，2560 窗口）：三张全部 `tag: frame`，`shadow rgba(0,0,0,.16) 0 3px 12px`、`radius 12px`、`bg rgb(249,250,251)`、`border 1px rgba(0,0,0,.04)` —— 完全一致。
-
-## 13. 0.7.x（2026-11-25）：同侧牌堆、悬停开关、CardFrame、切会话不再跳动
-
-**① 切会话「先缩右再展开」已修**（`STICKY_PLAN_MS = 2500`）。
-实测（每 100ms 采样）：载入史时轮次轨从 45 个变 0，旧逻辑把「有页签无轮次轨」判成页面模式 → 带子 `x=2074`；载入完才回 `inner` 的 `1886`。修法：`lastAnchoredPlan` 记住上次 `inner/outer/intrude` 计划，2.5 秒内复用它。验证：切一次会话，带子 x 全程只有 `[1266]` 一个值（2560 宽窗口）。
-
-**② 牌堆（deck）**：`localStorage["dsh.panel-dock.deck"] = "1"` 打开；两侧都支持。
-- 几何：前卡整张可见，其余各露 **24px** 细条叠在上方；容器高 = 前卡高 + 24×(N-1)，`transition: height 200ms`。

@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.41'
+    const VERSION = '1.0.42'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -819,8 +819,6 @@ window.__ModuleLoader__.load({
     }
 
     function deckOn() {
-      // TEMP: force column mode for the header-comparison shot (reverted right after).
-      if (window.__pdForceColumn) return false
       if (deck.on === null) {
         try { deck.on = localStorage.getItem(DECK_KEY) === '1' } catch { deck.on = false }
       }
@@ -1189,33 +1187,16 @@ window.__ModuleLoader__.load({
           // pushed back on Z so the perspective does the shrinking, with a small Y-fan.
           // Cards that have been pushed back sit at the BACK-LEFT, not back-right, and the
           // front card stays perfectly upright (position 0 => no rotation, no scale).
-          // Alignment experiment: 'flow' keeps the current offset+step cascade; 'top-left'
-          // pins every card's top-left corner on one point (fan by rotation only);
-          // 'bottom-left' pins the bottom-left corner instead. Switchable at runtime via
-          // window.__pdDeckAlign so the three can be compared without reinstalling.
-          const align = (typeof window !== 'undefined' && window.__pdDeckAlign) || 'flow'
-          const x = align === 'flow' ? -position * DECK_STEP_X : 0
-          const yStep = align === 'left-edge' ? (n - 1 - position) * DECK_STEP_Y : 0
-          // 'bottom-left' lines the BOTTOM edges up first: cards differ in height, so rotating
-          // each around its own bottom-left corner (which sits at a different y) pins nothing.
-          const y = align === 'flow'
-            ? (n - 1 - position) * DECK_STEP_Y
-            : (align === 'bottom-left' ? frontHeight - el.offsetHeight : yStep)
-          // 'left-edge': the LEFT edges are flush and each card steps up, so every rear card
-          // keeps a visible band. A shared *point* cannot work here: the front card can be
-          // twice as tall as a rear one, so a pinned-corner fan hides the short cards whole.
-          el.style.transformOrigin = align === 'top-left'
-            ? '0% 0%'
-            : (align === 'bottom-left' ? '0% 100%' : '50% 0%')
+          // The cascade: back-left by DECK_STEP_X a level, up by DECK_STEP_Y a level. Aligned
+          // corner modes were tried and dropped -- with a front card twice as tall as a rear
+          // one, a pinned corner hides the short cards completely.
+          const x = -position * DECK_STEP_X
+          const y = (n - 1 - position) * DECK_STEP_Y
+          el.style.transformOrigin = '50% 0%'
           el.style.transition = 'transform 260ms cubic-bezier(.2,.9,.25,1),opacity 160ms ease'
-          // Flat tilt only: WeChat's rear slivers show a straight diagonal edge, with no
-          // perspective foreshortening, and the front card has none at all.
-          const tilt = align === 'flow' ? DECK_REAR_TILT : DECK_REAR_TILT * 2.5
-          // Both aligned modes fan counter-clockwise from their pinned corner. Clockwise sent
-          // the rear cards under the front's edge, leaving only a bottom-right sliver.
           el.style.transform =
             'translate3d(' + x + 'px,' + y + 'px,0)' +
-            ' rotate(' + (-position * tilt) + 'deg)'
+            ' rotate(' + (-position * DECK_REAR_TILT) + 'deg)'
           el.style.opacity = '1'
         } else {
           // Sidebar: narrow and never overlapping the transcript, so it keeps the flat
