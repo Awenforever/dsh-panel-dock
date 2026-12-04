@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.39'
+    const VERSION = '1.0.40'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -791,7 +791,32 @@ window.__ModuleLoader__.load({
     const DECK_LEFT_PEEK = 24
     const DECK_PEEK = DECK_LEFT_PEEK
     const DECK_KEY = 'dsh.panel-dock.deck'
-    const deck = { on: null, front: { band: null, left: null }, order: { band: null, left: null }, resync: null, wheelAt: 0, leaving: { band: null, left: null }, leavingAnim: { band: null, left: null } }
+    // Which card sits in front is the user's choice, so it outlives the module: a page
+    // reload, a client hot-reload or a card that unmounts for a moment all used to drop it
+    // back to "lowest order wins", which read as the stack resetting itself at random.
+    const DECK_FRONT_KEY = 'dsh.panel-dock.front'
+    const loadFront = () => {
+      try {
+        const raw = localStorage.getItem(DECK_FRONT_KEY)
+        const parsed = raw ? JSON.parse(raw) : null
+        return parsed && typeof parsed === 'object' ? parsed : {}
+      } catch { return {} }
+    }
+    const savedFront = loadFront()
+    const deck = {
+      on: null,
+      front: { band: savedFront.band || null, left: savedFront.left || null },
+      order: { band: null, left: null },
+      resync: null, wheelAt: 0, leaving: { band: null, left: null },
+      leavingAnim: { band: null, left: null },
+    }
+    function rememberFront(key, id) {
+      if (deck.front[key] === id) return
+      deck.front[key] = id
+      try {
+        localStorage.setItem(DECK_FRONT_KEY, JSON.stringify({ band: deck.front.band, left: deck.front.left }))
+      } catch {}
+    }
 
     function deckOn() {
       // TEMP: force column mode for the header-comparison shot (reverted right after).
@@ -869,7 +894,7 @@ window.__ModuleLoader__.load({
       // The card being replaced first leans out to the left and dims (the "turning over"
       // beat), then drops to the back of the stack; everything else moves up one slot.
       deck.leaving[key] = { id: order[from], until: Date.now() + 170, dir: step >= 0 ? 1 : -1 }
-      deck.front[key] = order[next]
+      rememberFront(key, order[next])
       if (deck.resync) deck.resync()
       window.setTimeout(() => {
         if (deck.leaving[key] && Date.now() >= deck.leaving[key].until) {
@@ -913,7 +938,7 @@ window.__ModuleLoader__.load({
         const target = order[order.length - 1 - slot]
         event.preventDefault()
         event.stopPropagation()
-        deck.front[key] = target
+        rememberFront(key, target)
         if (deck.resync) deck.resync()
       }, true)
     }
@@ -1048,8 +1073,14 @@ window.__ModuleLoader__.load({
       // (measured: 2 cards in the band, bar rect 0x0, hidden=true).
       bar.removeAttribute('data-panel-dock-hidden')
       let front = deck.front[key]
-      if (!front || ids.indexOf(front) < 0) front = ids[0]
-      deck.front[key] = front
+      // Only fall back when the remembered card is *gone from the dock*, and remember the
+      // fallback so the order stops flickering between two choices while ids settle.
+      if (!front || ids.indexOf(front) < 0) {
+        front = ids[0]
+        rememberFront(key, front)
+      } else {
+        deck.front[key] = front
+      }
       const start = ids.indexOf(front)
       const order = ids.slice(start).concat(ids.slice(0, start))
       deck.order[key] = order
