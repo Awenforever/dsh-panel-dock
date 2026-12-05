@@ -1181,6 +1181,17 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 - **新增"入场"动画**：新前卡从上一个槽位 `translate3d(-18px, …, 0) scale(.972)` 用 300ms 落到前位（之前它是瞬变）。
 - 仍保持平面（无 Z / rotateY），层序只由 z-index 决定。
 
+**1.0.43（关闭 R1/R2/R3：npm 通道、版本一致性守卫、深色判定加固）**
+
+- **R2**：`test/dock.test.js` 新增断言 —— `client.js` 的 `VERSION` 必须等于 `package.json` 的 `version`（曾出现 1.0.27 vs 1.0.39 只在一边改）。
+- **R3**：`hostIsDark()` 改为三级信号（依次）：
+  ① 显式标记 `data-ds-dark-theme` / `data-theme="dark"`（宿主将来若加就直接用）；
+  ② 实际绘制背景亮度（先 body，body 透明则 html）；
+  ③ 都没有才看 `prefers-color-scheme`。
+  验证：invictus（浅色）走 ②→浅色分支；valentines（深色）走 ②→深色分支，深卡浅字可读。
+- **R1**：profile 依赖从 `file:vendor/dsh-panel-dock-1.0.42.tgz` 改为 **`^1.0.43`（npm）**，`pnpm install` 后 lockfile 为 `specifier: ^1.0.43 / version: 1.0.43`，integrity 与 registry 一致（`sha512-1q8tKK3iVTgtx…`）。
+  已知环境问题（与插件无关）：`pnpm install` 末尾写 `node_modules/.modules.yaml` 报 `EPERM`（ACL 显示 `king_:(F)`，疑为 DSH 占用），退出码 `-4048`；但包与 lockfile 均已正确落盘，卡片正常渲染。
+
 **1.0.42（收尾：移除调试钩子，测试修绿）**
 
 - 删掉 `window.__pdForceColumn`（临时强制非堆叠截图用）与 `window.__pdDeckAlign`（对齐实验开关）及其分支；
@@ -1366,7 +1377,3 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 | USTC | `rgba(15,23,42,.06) 0 3px 12px` | `rgba(0,0,0,.16) 0 3px 12px` |
 | Memory（dock frame） | `rgba(0,0,0,.04) 0 1px 2px` | 同左 |
 | Codex | `rgba(0,0,0,.16) 0 3px 12px` | 不变（基准） |
-
-差的是**颜色**（偏移/模糊三张本来就是 `0 3px 12px`）。按 §11「阴影只允许按底色调颜色、不动偏移与模糊」，dock 只改颜色。
-
-**结构变化（0.8.0）**：`frame` 从 opt-in 改为**默认由 dock 接管**，卡片用 `frame: false` 退出。所有卡片统一为：底 `--dsw-specific-sidebar-fill`、1px `--dsw-alias-border-l1`、radius 12、padding `10px 9px 8px`、shadow `0 3px 12px rgba(0,0,0,.16)`，直接子元素被强制拉平。

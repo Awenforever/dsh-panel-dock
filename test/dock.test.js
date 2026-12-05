@@ -110,6 +110,10 @@ test('constants in client.js match this model (drift guard)', () => {
   // made every release red for no reason.
   const version = (src.match(/const VERSION = '([^']+)'/) || [])[1] || '';
   assert.match(version, /^\d+\.\d+\.\d+$/);
+  // R2: the manifest and the runtime must never disagree -- a release that bumps only one
+  // of them ships a version the UI cannot report (1.0.27 vs 1.0.39 happened once).
+  const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal(version, manifest.version, 'client.js VERSION and package.json version must match');
   // The deck and the frame are part of the current contract; both must still be wired.
   // The sidebar stack's step is DECK_LEFT_PEEK (aliased to DECK_PEEK); 24 is the value the
   // "24px tabs" layout was accepted with.

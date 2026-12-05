@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.42'
+    const VERSION = '1.0.43'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -191,21 +191,42 @@ window.__ModuleLoader__.load({
     // one radius, one border, so three cards cannot end up in three different greys. The
     // default stays off -- the dock must not repaint a card that draws itself.
     // The host exposes no theme attribute and no surface tokens (verified: empty --dsw-* set,
-    // no data-theme, color-scheme:light), so the theme is read from what is actually painted:
-    // a dark page background means dark mode. Cards then switch to their dark palette.
+    // no data-theme, color-scheme:light in both modes), so the theme is read from what is
+    // actually painted. Three signals, strongest first:
+    //   1. an explicit marker if the host ever adds one (data-ds-dark-theme / data-theme);
+    //   2. the painted background, body then <html> (body may be transparent);
+    //   3. prefers-color-scheme, only when nothing is painted.
+    // R3 closed: verified on invictus (light) and valentines (dark) after this change.
+    const paintLuma = (el) => {
+      try {
+        const bg = getComputedStyle(el).backgroundColor || ''
+        const m = bg.match(/rgba?\(([^)]+)\)/)
+        if (!m) return null
+        const p = m[1].split(',').map((v) => parseFloat(v))
+        const a = p.length > 3 ? p[3] : 1
+        if (a <= 0.1) return null
+        return (0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]) / 255
+      } catch (e) { return null }
+    }
     const darkCache = { at: 0, dark: false }
     const hostIsDark = () => {
       const now = Date.now()
       if (now - darkCache.at < 500) return darkCache.dark
       let dark = false
       try {
-        const bg = getComputedStyle(document.body).backgroundColor || ''
-        const m = bg.match(/rgba?\(([^)]+)\)/)
-        if (m) {
-          const p = m[1].split(',').map((v) => parseFloat(v))
-          const a = p.length > 3 ? p[3] : 1
-          const lum = (0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]) / 255
-          dark = a > 0.1 && lum < 0.45
+        const root = document.documentElement
+        const marker = (root.getAttribute('data-ds-dark-theme') !== null) ||
+          (root.getAttribute('data-theme') === 'dark') ||
+          (document.body && document.body.getAttribute
+            ? (document.body.getAttribute('data-ds-dark-theme') !== null || document.body.getAttribute('data-theme') === 'dark')
+            : false)
+        if (marker) {
+          dark = true
+        } else {
+          const luma = paintLuma(document.body) ?? paintLuma(root)
+          dark = luma === null
+            ? Boolean(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches)
+            : luma < 0.45
         }
       } catch (e) {}
       darkCache.at = now
