@@ -1219,7 +1219,7 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
   `ok/success`、`warn`、`danger/error`、`idle`、`accent`、`track`、`shadow`；每 2s 重新盖章（覆盖宿主切主题后未重渲染的卡片）。
 - **flatten 只清表面**（border/border-radius/background/box-shadow），**不动 padding/margin**——之前把卡片根节点的 padding 也清零，USTC 的 6px 8px 被吃掉（他们指出后修）。
 - 协商采纳：USTC 要 accent（主按钮）与语义色；Loci 要 `--pd-card-shadow`/`--pd-card-track` 且变量要在 `:root`（浮层/portal 不在 frame 内）。
-- 结果：DSH-Loci `b49d120`、dsh-ustc-provider-manager `0.6.49` 均已改绑并附契约测试；Codex Advisor 无存活会话，文档 + 黑板留档。
+- 结果：DSH-Loci `b49d120`、dsh-ustc-provider-manager（0.6.49 起）、dsh-codex-advisor `0.11.10` 均已改绑；USTC 池卡另改走 `dock.define`。
 - 安装疏漏：曾只更新 profile 的 client.js 未同步 package.json → 版本号显示 1.0.27，已修（两文件一起拷）。
 
 **1.0.24–1.0.31（深色调色板 + 对齐实验，最终：flow 布局、零倾角）**
@@ -1227,7 +1227,7 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 - 深色：宿主**不暴露主题**（`--dsw-*` 全空、无 `data-theme`、`color-scheme:light`），原写死 `#ffffff` 在深色下不可读。改为 `hostIsDark()` 读 `body` 背景亮度，给 frame 打 `data-pd-dark`，深色用 `#26282b` / 左边栏 `#2e3135` / 右带 `#232528`、描边 `rgba(255,255,255,.10)`、阴影 `rgba(0,0,0,.55)`。
 - 对齐实验结论（几何事实）：前卡 170px、后卡 124/86px。**角点真重合时后卡整个蜷在前卡轮廓内**（5° 只抬高 ~42px），所以「左上/左下角点对齐」看不到任何东西；把底边先对齐也一样。真正可行的是沿边错开（`left-edge`）或保留 flow 偏移。
 - **最终决定（用户）**：保留 flow 布局（左移 18、上移 14），**倾角归零**（`DECK_REAR_TILT = 0`，全部正立）。
-- 运行时开关 `window.__pdDeckAlign` 仍保留（`flow` / `top-left` / `bottom-left` / `left-edge`），默认 `flow`，后续可删。
+- 运行时开关 `window.__pdDeckAlign` 已在 1.0.42 删除（对齐实验结论：角点对齐在高度差大时会把矮卡整张遮住，保留 flow）。
 - **编码事故（两次）**：`Get-Content | Set-Content` 在 PS 5.1 下把 UTF-8 源码写成乱码（`鏆傛棤闈㈡澘`），一次引号被打断导致 `node --check` 失败、插件加载不出来（截图里卡片全消失）。恢复：`git checkout -- client.js`。**源码只用 edit/write 或 git**。
 
 **1.0.20–1.0.21（向上滚时卡片"沉到底层再瞬移"——3D 上下文导致）**

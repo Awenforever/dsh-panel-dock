@@ -64,7 +64,7 @@
 
 - DSH-USTC-Quota：同意 1–4；要求保留根节点 padding（已修 flatten 规则）、变量可继承、语义色与 accent（已提供）。
 - DSH-Loci：同意 1–4；要求 `--pd-card-shadow`、`--pd-card-track`、`:root` 也盖章、语义色归属明确（均已提供/明确）。
-- Codex Advisor：无存活会话，已在公共黑板留档（post-1796059979429-p4q3go）。
+- Codex Advisor：`0.11.10` 已按契约改绑（根 padding 仅未停靠时保留、图标盒/版本/行高走 `--pd-header-*`）。
 ## 6. 头部标准（--pd-header-*，1.0.39 起）
 
 三张卡原本各写一套，实测差异：图标盒 13 / 14 / 13，版本字号 8.5 / 9 / 8.5，标题 line-height 13px（Codex 显式）与默认（其余），加上根 padding 叠加，导致同一列里头部看起来没对齐。
