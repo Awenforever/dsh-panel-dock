@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.43'
+    const VERSION = '1.0.45'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -767,6 +767,32 @@ window.__ModuleLoader__.load({
     // loading never flips back on.
     const tray = { cells: new Map(), leftSlot: null, leftStack: null, poke: null }
 
+    // A client hot-reload replaces this module but NOT its DOM: the previous instance's stack,
+    // band and cells stay in the page, invisible to the new tray. What the user sees then is
+    // two copies of a card -- the orphan (frozen at whatever inline styles it had, e.g. the
+    // deck's absolute layout) plus the fresh one -- and the orphaned instance no longer answers
+    // `has(id)`, so cards that gate their native fallback on that also come back. Sweep the
+    // previous generation once, before this instance builds anything.
+    function sweepStaleDockDom() {
+      try {
+        const mine = new Set()
+        for (const el of tray.cells.values()) mine.add(el)
+        if (tray.leftStack) mine.add(tray.leftStack)
+        const sel = '[data-panel-dock-left],[data-panel-dock-strip],[data-panel-dock-cell],[data-panel-dock-deck-bar]'
+        const stale = document.querySelectorAll(sel)
+        let removed = 0
+        for (const node of stale) {
+          if (mine.has(node)) continue
+          if (node.parentNode) node.parentNode.removeChild(node)
+          removed += 1
+        }
+        if (removed) {
+          try { console.warn('[panel-dock] removed ' + removed + ' node(s) left by a previous client instance') } catch {}
+        }
+      } catch (e) {}
+    }
+    sweepStaleDockDom()
+
     function cellOf(id) {
       let el = tray.cells.get(id)
       if (!el) {
@@ -1064,6 +1090,10 @@ window.__ModuleLoader__.load({
         }
         container.style.overflowY = ''
         container.style.flex = ''
+        container.style.minHeight = ''
+        // Leaving the deck must undo EVERY inline style the deck pass writes. A partial reset
+        // left cards absolutely positioned at the same origin (all overlapping, some shrunk to
+        // their own min width) -- reported as "取消堆叠后都变成什么鬼样子".
         for (const id of ids) {
           const el = tray.cells.get(id)
           if (!el) continue
@@ -1071,12 +1101,19 @@ window.__ModuleLoader__.load({
           el.style.left = ''
           el.style.right = ''
           el.style.top = ''
+          el.style.bottom = ''
+          el.style.width = ''
+          el.style.height = ''
+          el.style.minWidth = ''
+          el.style.maxWidth = ''
+          el.style.flex = '0 0 auto'
           el.style.transform = ''
           el.style.zIndex = ''
           el.style.clipPath = ''
-          el.style.opacity = ''
+          el.style.opacity = '1'
           el.style.transition = ''
           el.style.transformOrigin = ''
+          el.style.pointerEvents = 'auto'
           el.removeAttribute('data-panel-dock-rear')
           const frame = el.firstElementChild
           if (frame && frame.hasAttribute && frame.hasAttribute('data-panel-dock-frame')) {
