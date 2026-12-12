@@ -1181,6 +1181,23 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 - **新增"入场"动画**：新前卡从上一个槽位 `translate3d(-18px, …, 0) scale(.972)` 用 300ms 落到前位（之前它是瞬变）。
 - 仍保持平面（无 Z / rotateY），层序只由 z-index 决定。
 
+**1.0.44–1.0.45（退出堆叠后布局错乱 + 热重载残留导致重复卡片）**
+
+用户报告「取消堆叠后变成鬼样子」并指出「Memory 怎么有两个卡片」。两件事是两个根因，互相放大：
+
+**根因 A：退出堆叠时内联样式没还原全。** 非堆叠分支只清了 `position/left/right/top/transform/zIndex/clipPath/opacity/transition/transformOrigin`，
+没清 `bottom/width/height/minWidth/maxWidth/flex/pointerEvents`。卡片留在 `position:absolute` + 同一原点 → 全部重叠、宽度被压到 min-content（竖排窄条）。
+1.0.44 改为逐项完整还原，并显式把 `flex` 复位为 `0 0 auto`。
+
+**根因 B：客户端热更新只换模块、不换 DOM。** 旧实例的栈容器与 cell 仍挂在页面上，新实例的 `tray` 里没有它们：
+- 用户看到两张卡（旧实例的残留 + 新实例的卡）；
+- 卡片的「原生兜底」以 `dock.has(id)` 为判据，旧实例不再应答 → 兜底卡又画一张（Memory 两张的直接原因）；
+- 残留节点还带着堆叠期的绝对定位。
+1.0.45 在模块初始化最前面 `sweepStaleDockDom()`：删掉不属于本实例的 `[data-panel-dock-left|strip|cell|deck-bar]` 并 `console.warn` 报数量。
+
+实测（2026-12-12，重启后 CDP）：堆叠关 → 两卡 `static`、`y=0/146`、无重叠；堆叠开 → 容器 183、前卡 `y=0` 正立、后卡 `y=14`；再关完整还原；两种状态 `.loci-card-root` 均为 **1**。
+
+**1.0.45 同时收口 R6**：重跑 `pnpm install` 退出码 0，`EPERM` 未复现（`.modules.yaml` 直写探测 `write=OK`），判定为宿主占用文件句柄的瞬时锁。
 **1.0.43（关闭 R1/R2/R3：npm 通道、版本一致性守卫、深色判定加固）**
 
 - **R2**：`test/dock.test.js` 新增断言 —— `client.js` 的 `VERSION` 必须等于 `package.json` 的 `version`（曾出现 1.0.27 vs 1.0.39 只在一边改）。
