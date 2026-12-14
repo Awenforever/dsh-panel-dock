@@ -1198,6 +1198,25 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 实测（2026-12-12，重启后 CDP）：堆叠关 → 两卡 `static`、`y=0/146`、无重叠；堆叠开 → 容器 183、前卡 `y=0` 正立、后卡 `y=14`；再关完整还原；两种状态 `.loci-card-root` 均为 **1**。
 
 **1.0.45 同时收口 R6**：重跑 `pnpm install` 退出码 0，`EPERM` 未复现（`.modules.yaml` 直写探测 `write=OK`），判定为宿主占用文件句柄的瞬时锁。
+**1.0.46（适配 DSH 0.3.0-rc.1：放宽 engines，复验四项宿主契约）**
+
+DSH 官方 nightly 馈送（`https://download.deepseek.com/dsh-desk/feeds/win-x64/nightly.yml`）2026-12-12 发布 **0.3.0-rc.1**（安装包 sha512 `uHDwdrAl…`，311,474,648 B）。0.3.x 的加载器会做 `engines.dsh` 校验，旧范围 `<0.3.0-0` 会被直接拒绝（实测报错 `installation rejected: … incompatible with dsh 0.3.0-rc.1`，并自动回滚 package.json/lockfile/node_modules）。因此本版只做**范围放宽 + 真机复验**：
+
+- `engines.dsh`：`>=0.2.2-rc.1 <0.3.0-0` → **`>=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0`**（0.2.2 与 0.3.0 双段，不提前承诺 0.4）。
+- 源码逻辑未改（0.3.0-rc.1 上四项契约全部照旧）：槽位 `sidebar.footer.action` / `shell.overlay` 仍在（`data-slot` 节点存在，左栈容器在 footer 槽内）；宿主仍**不暴露**主题 token，`data-pd-theme` + 背景亮度判定仍然有效；`planBand` 依赖的锚点 `[class*="widthHandle"][data-side="right"]` 与 `[data-conversation-tabs]` 仍在且几何未变；`define({frame,minWidth,side,order})` 语义被 dsh-loci 8.0.0 与 dsh-ustc-quota 3.9.2 正确使用。
+
+实测（2026-12-14，`valentines`（100.72.133.88，`king_`），0.3.0-rc.1 + 隔离 profile `docktest`，CDP + 真机截图）：
+
+| 场景 | 结果 |
+|---|---|
+| 左栈 2 卡非堆叠 | `ustc-quota` y=611 h=215、`loci-memory` y=833 h=67，`static`，6px 间距无重叠；容器 h=289 = 最低卡底边 |
+| 左栈 2 卡堆叠 | 容器 h=239；前卡 z=200、后卡 z=199 露 14px；关掉后逐项还原为上面那组数值 |
+| 右带单卡 | `strip` x=1390 w=260（= 该卡 `minWidth`），top=81 = 会话 tabs 底 + 6；卡片在 `shell.overlay` 内 |
+| 深色 | `data-pd-theme=dark`、`:root --pd-card-bg=#26282b`、`--pd-header-gap=6px`、body `rgb(21,21,23)` |
+| 槽位 | `[data-slot="sidebar.footer.action"]` 与 `[data-slot="shell.overlay"]` 均存在，左栈容器在 footer 槽内 |
+
+未覆盖：0.3.0 上的**浅色**分支（`valentines` 宿主为深色；浅色上次在 0.2.2 验收，判定链未改动）。`dsh-codex-advisor` 未纳入 0.3.0 测试 profile（其 GitHub tarball 依赖在该机装不上，属跨项目阻塞）。
+
 **1.0.43（关闭 R1/R2/R3：npm 通道、版本一致性守卫、深色判定加固）**
 
 - **R2**：`test/dock.test.js` 新增断言 —— `client.js` 的 `VERSION` 必须等于 `package.json` 的 `version`（曾出现 1.0.27 vs 1.0.39 只在一边改）。
