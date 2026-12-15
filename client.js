@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.60'
+    const VERSION = '1.0.61'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -590,46 +590,32 @@ window.__ModuleLoader__.load({
       return Boolean(anchors && anchors.panelFeature && !anchors.aside)
     }
 
-    // The host's right sidebar (开始 / 文件 / 终端) paints above the conversation column:
-    // its pane covers the host's own session panel while the app frame's
-    // `grid-template-columns` transition shrinks the column and the pane's dockkit host
-    // translates in from the right (both 0.3s). Our band lives in shell.overlay
-    // (z-index 20), a later stacking layer than the rightbar column, so without help it
-    // floats OVER the sidebar for the length of the slide while the host's env card is
-    // cut off at the sidebar's left edge. Clip the band at that edge instead:
-    // [data-rightbar-col]'s left edge IS the sidebar surface's painted left edge for the
-    // whole transition (checked frame by frame against Page.startScreencast pixels).
-    function clampBandToRightBar(el) {
-      if (!el) return
-      const col = document.querySelector('[data-rightbar-col]')
-      let clip = ''
-      if (col) {
-        const c = col.getBoundingClientRect()
-        if (c.width > 0.5 && c.height > 0.5) {
-          const b = el.getBoundingClientRect()
-          const cut = Math.ceil(b.right - c.left)
-          if (cut > 0) clip = 'inset(0 ' + cut + 'px 0 0)'
-        }
+    // The band must paint BELOW the host's right sidebar (开始 / 文件 / 终端). The
+    // sidebar surface is a composited layer that slides in over the conversation column
+    // while the frame's grid columns transition; the host's own session panel (环境卡)
+    // is covered by it. Our strip lives in shell.overlay — a stacking layer (z-index 20)
+    // later than rightbar-col — so it painted ABOVE the sidebar: during the slide the
+    // dock cards stuck out over the sidebar while the env card was cut. Portaling the
+    // strip into the app frame, right before [data-rightbar-col], and dropping its
+    // z-index to auto puts it at the same paint level as the session panel: the
+    // sidebar layer then covers both by the same rule on every composited frame, with
+    // no JS timing to synchronise (a rAF-sampled clip-path was tried first and could
+    // not follow the compositor transform when the main thread lagged). Hosts without a
+    // rightbar (older builds) keep the old overlay-slot rendering.
+    function bandPortalNode() {
+      if (typeof document === 'undefined') return null
+      const rb = document.querySelector('[data-rightbar-col]')
+      if (!rb || !rb.parentElement) return null
+      let box = tray.portal
+      if (!box) {
+        box = document.createElement('div')
+        box.setAttribute('data-panel-dock-portal', '')
+        // Out of flow and zero-size: must not take part in the frame's grid layout.
+        box.style.cssText = 'position:absolute;left:0;top:0;width:0;height:0;overflow:visible;pointer-events:none;'
+        tray.portal = box
       }
-      if ((el.style.clipPath || '') !== clip) el.style.clipPath = clip
-    }
-
-    // Wake the clip ticker while the right sidebar animates. Resizing the observed
-    // conversation column already triggers sync per frame for the grid transition; this
-    // covers the transform tail and any run where only the transform is left moving.
-    function watchRightbarMotion(wake) {
-      if (typeof document === 'undefined') return () => {}
-      const onMotion = (ev) => {
-        const t = ev.target
-        if (!t || !t.closest) return
-        if (t.closest('[data-rightbar-col]') || (t.querySelector && t.querySelector('[data-sidebar-right-panel]'))) wake()
-      }
-      document.addEventListener('transitionrun', onMotion, true)
-      document.addEventListener('transitionstart', onMotion, true)
-      return () => {
-        document.removeEventListener('transitionrun', onMotion, true)
-        document.removeEventListener('transitionstart', onMotion, true)
-      }
+      if (box.parentElement !== rb.parentElement || box.nextElementSibling !== rb) rb.parentElement.insertBefore(box, rb)
+      return box
     }
 
     // Immediate anchor tracking instead of waiting for the next poll. The host's session
@@ -882,7 +868,6 @@ window.__ModuleLoader__.load({
           // The tick also re-checks the stack: a minimised or occluded window holds
           // ResizeObserver notifications back far longer than the user can see.
           measureStack.current()
-          clampBandToRightBar(stack.current)
         }
         const schedule = () => { if (!raf) raf = requestAnimationFrame(sync) }
         window.addEventListener('resize', schedule)
@@ -1022,7 +1007,7 @@ window.__ModuleLoader__.load({
     // in the DOM (appendChild / insertBefore) instead of being recreated. React keeps the
     // subtree mounted across a DOM move -- measured on a live card: content and data stay,
     // loading never flips back on.
-    const tray = { cells: new Map(), leftSlot: null, leftStack: null, poke: null }
+    const tray = { cells: new Map(), leftSlot: null, leftStack: null, poke: null, portal: null }
 
     // A client hot-reload replaces this module but NOT its DOM: the previous instance's stack,
     // band and cells stay in the page, invisible to the new tray. What the user sees then is
@@ -1041,6 +1026,13 @@ window.__ModuleLoader__.load({
         for (const node of stale) {
           if (mine.has(node)) continue
           if (node.parentNode) node.parentNode.removeChild(node)
+          removed += 1
+        }
+        // Portaled bands from the previous instance live in frames, not in the overlay
+        // slot; their empty transport box would stay in the app frame forever.
+        for (const box of document.querySelectorAll('[data-panel-dock-portal]')) {
+          if (tray.portal === box) continue
+          if (box.parentNode) box.parentNode.removeChild(box)
           removed += 1
         }
         if (removed) {
@@ -1666,23 +1658,15 @@ window.__ModuleLoader__.load({
           return undefined
         }
         let raf = 0
-        let clipRaf = 0
-        let clipUntil = 0
-        const tickClip = () => {
-          clipRaf = 0
-          clampBandToRightBar(band.current)
-          if (Date.now() < clipUntil) clipRaf = requestAnimationFrame(tickClip)
-        }
-        const wakeClip = () => {
-          clipUntil = Math.max(clipUntil, Date.now() + 1000)
-          if (!clipRaf) clipRaf = requestAnimationFrame(tickClip)
-        }
         const sync = () => {
           raf = 0
           const next = measureAnchors()
           setAnchors((prev) => (sameAnchors(prev, next) ? prev : next))
           if (measureStack.current) measureStack.current()
-          clampBandToRightBar(band.current)
+          // Keep the portal container in the frame, right before rightbar-col: a host
+          // re-render or view change that moves/replaces the frame would otherwise
+          // orphan the portaled strip.
+          bandPortalNode()
         }
         const schedule = () => { if (!raf) raf = requestAnimationFrame(sync) }
         schedule()
@@ -1700,11 +1684,8 @@ window.__ModuleLoader__.load({
         }
         const timer = setInterval(schedule, 800)
         const unwatch = watchAnchorNodes(schedule)
-        const unwatchMotion = watchRightbarMotion(wakeClip)
         return () => {
           unwatch()
-          unwatchMotion()
-          if (clipRaf) cancelAnimationFrame(clipRaf)
           window.removeEventListener('resize', schedule)
           if (observer) observer.disconnect()
           clearInterval(timer)
@@ -1812,10 +1793,16 @@ window.__ModuleLoader__.load({
         tray.cells.clear()
         if (tray.leftStack && tray.leftStack.parentNode) tray.leftStack.parentNode.removeChild(tray.leftStack)
         tray.leftStack = null
+        if (tray.portal && tray.portal.parentNode) tray.portal.parentNode.removeChild(tray.portal)
+        tray.portal = null
       }, [])
 
       const nodes = []
       if (inBand) {
+        // Portaled into the app frame right before rightbar-col (see bandPortalNode);
+        // there z-index auto lets the sidebar's layer cover the band like it covers
+        // the session panel. Overlay-slot fallback keeps the old 10000.
+        const portalHost = createPortal ? bandPortalNode() : null
         const style = {
           position: 'fixed',
           top,
@@ -1827,7 +1814,7 @@ window.__ModuleLoader__.load({
           boxSizing: 'border-box',
           overflow: 'visible',
           pointerEvents: 'none',
-          zIndex: 10000,
+          zIndex: portalHost ? 'auto' : 10000,
           '--pd-scroll-gutter': (scrolls ? SHADOW_GUTTER : 0) + 'px',
           '--pd-required-width': required + 'px',
         }
@@ -1857,7 +1844,7 @@ window.__ModuleLoader__.load({
         } else {
           shownGeo.current = Object.assign({}, style)
         }
-        nodes.push(h('div', {
+        const bandEl = h('div', {
           key: 'band',
           'data-panel-dock-strip': '',
           'data-panel-dock-sunk': sunk ? '' : undefined,
@@ -1865,7 +1852,8 @@ window.__ModuleLoader__.load({
           'data-panel-dock-scrolls': scrolls ? '' : undefined,
           ref: band,
           style: bandStyle,
-        }))
+        })
+        nodes.push(portalHost ? createPortal(bandEl, portalHost, 'band') : bandEl)
       }
       for (const panel of all) {
         nodes.push(createPortal(h(CardBoundary, {

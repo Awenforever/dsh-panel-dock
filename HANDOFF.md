@@ -1198,7 +1198,13 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 实测（2026-12-12，重启后 CDP）：堆叠关 → 两卡 `static`、`y=0/146`、无重叠；堆叠开 → 容器 183、前卡 `y=0` 正立、后卡 `y=14`；再关完整还原；两种状态 `.loci-card-root` 均为 **1**。
 
 **1.0.45 同时收口 R6**：重跑 `pnpm install` 退出码 0，`EPERM` 未复现（`.modules.yaml` 直写探测 `write=OK`），判定为宿主占用文件句柄的瞬时锁。
-**1.0.60（右带在右侧边栏滑入/滑出时被同一边缘裁切：与宿主「环境」卡一致）**
+**1.0.61（右带 portal 到 app frame 的 `[data-rightbar-col]` 前，z-index auto：右侧边栏滑入时像环境卡一样被盖住）**
+
+1.0.60 的 `clip-path` 方案（按 `[data-rightbar-col]` rect 逐帧裁）不够：侧边栏表面是**合成器层**（`[data-sidebar-right-panel]` 内 `[data-dockkit-host]` 的 `transform: translateX(561px→0)` 过渡），而中间列是主线程 `grid-template-columns` 过渡；主线程一卡帧合成器仍继续动（实测 `Page.startScreencast` 帧里环境卡停在旧布局位置被侧边栏盖住，而我们的 strip 仍画在侧边栏上面）。rAF 里读 rect 得到的 clip 永远和主线程布局同相（cut 恒为 −14），对合成器领先的帧无能为力——1.0.60 实测帧仍探出（cast60-open）。clip-path 代码在 1.0.61 已移除。
+
+1.0.61 改为**换层**：`bandPortalNode()` 创建一个零尺寸、绝对定位的 `[data-panel-dock-portal]` 容器，`insertBefore` 到 `[data-rightbar-col]` 前面（app frame 内，和宿主会话面板同一绘制层）；TrayHost 用 `createPortal(bandEl, portalHost)` 把 strip 渲染进去，并且 `zIndex: portalHost ? 'auto' : 10000`。这样右带与宿主「环境」卡同层，右侧边栏合成器层自动盖住两者——逐帧一致、无 JS 时序。TrayHost 的 `sync` 每次调 `bandPortalNode()`（宿主重渲染/换视图把 frame 换掉时把同一个 box 重新插回 rbCol 前）；卸载清理移除 box；`sweepStaleDockDom` 清掉上一代实例遗留的 `[data-panel-dock-portal]`。无 `createPortal` 的旧宿主回退到原来的 shell.overlay 槽渲染（z 10000）。实测（原型 + 1.0.61）：`cast-portal-sim` frame-018 中 env 卡与 USTC/Memory/Codex 都在同一边界线（CSS x≈2002）被裁，侧边栏内容完整在卡片上方。
+
+**1.0.60（已被 1.0.61 取代：右带在右侧边栏滑入/滑出时被同一边缘裁切）**
 
 打开/收起宿主右侧边栏（开始/文件/终端）时，`.mP3x-q_frame` 的 `grid-template-columns` 过渡把中间列收窄（main-thread），同时 `[data-sidebar-right-panel] [data-dockkit-host]`（dockkit tabCell）做 `transform: translateX(561px→0)` 合成器过渡（同 0.3s cubic-bezier(.4,0,.2,1)），二者保持 host.x == rightbar-col.x。宿主自己的会话面板（环境卡）在中间列里，被滑入的侧边栏盖住（在侧边栏左缘处被裁）；我们的右带在 `shell.overlay`（z-index 20，晚于 rightbarCol 的层），z-index 10000，所以**浮在侧边栏上面**——所以打开侧边栏的动画里，环境卡被裁而 USTC/Memory/Codex 三张卡探出到侧边栏上方（用户截图）。
 
