@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Panel dock",
+    "description": "One owner for plugin panels: a dockable right-hand column beside the conversation and a managed left stack. Pairs with card plugins such as dsh-ustc-quota, dsh-loci and dsh-codex-advisor; the dock draws no UI of its own."
+  }
+}

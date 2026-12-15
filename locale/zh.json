@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "面板停靠",
+    "description": "插件面板的统一停靠层：可停靠到对话右侧的列，以及由它管理的左侧堆叠。配合 dsh-ustc-quota、dsh-loci、dsh-codex-advisor 等卡片插件使用；它自身不画任何界面。"
+  }
+}

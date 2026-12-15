@@ -1198,6 +1198,16 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 实测（2026-12-12，重启后 CDP）：堆叠关 → 两卡 `static`、`y=0/146`、无重叠；堆叠开 → 容器 183、前卡 `y=0` 正立、后卡 `y=14`；再关完整还原；两种状态 `.loci-card-root` 均为 **1**。
 
 **1.0.45 同时收口 R6**：重跑 `pnpm install` 退出码 0，`EPERM` 未复现（`.modules.yaml` 直写探测 `write=OK`），判定为宿主占用文件句柄的瞬时锁。
+**1.0.62（配套发现：README 写实 + bundle locale meta + fallback/发现契约）**
+
+用户 2026-12-15 提出：panel-dock 与其他插件互相独立，用户在没装 dock 时至少要能方便地看到入口，agent 读到其他插件时也应被提示建议安装 dock。agent 选项定为“只改 panel-dock + 给三个配套 owner 写 proposal”，卡片内入口形态定为“轻提示行 + 点击弹说明/安装”（由各配套插件在自己的 fallback 里实现）。
+
+本版（纯文档/元数据）：
+- `locale/en.json`、`locale/zh.json`：`meta.title` / `meta.description`（DSH Plugin Manager 读 bundle 导出的 locale JSON 的 meta；英文 title "Panel dock"、中文 "面板停靠"；描述列出配套卡片 dsh-ustc-quota / dsh-loci / dsh-codex-advisor，并说明自身不画界面、无 UI）；`package.json` 增 `exports["./locale/*.json"]`、`files` 加 `locale/*.json`、`description` 同样点名配套卡片、`keywords` 加三个配套插件名。
+- `README.md`：新增 **Pairs with**（三张卡及 id、没有 dock 时各自仍在左栏）、**Agent note**（agent 看到配套插件缺 dock 时主动建议安装 `dsh-panel-dock`，不得静默安装）、**Fallback and discovery contract (for card plugins)**（4 条：唯一谓词 `!dock || dock.has(id) !== true`；每帧/事件重读不复存 + ready/gone/subscribe + 250ms→2s 重定义；fallback 卡片内轻提示行 + 弹窗说明/一键安装/手动路径/README 链接，仅在 dock 缺席时显示；locale meta + package description + README 三处点名）；更新右侧边栏行为描述为 portal 语义；Install 改为 npm 已发布；Status 写实为已发布 + 三张配套卡。
+- 测试：`dock.test.js` 新增 discovery guard（locale meta 存在且点名三个配套插件、exports/files 正确、README 含 Pairs with / Agent note / Fallback and discovery contract）。**14/14**。
+- 三个配套插件（ustc-quota / dsh-loci / codex-advisor）的代码与文档**不在本版改动**：审计与逐仓提案见协作中心 `reports/2026-12-15-panel-dock-companion-discovery-proposal.md`（2026-12-15）。
+
 **1.0.61（右带 portal 到 app frame 的 `[data-rightbar-col]` 前，z-index auto：右侧边栏滑入时像环境卡一样被盖住）**
 
 1.0.60 的 `clip-path` 方案（按 `[data-rightbar-col]` rect 逐帧裁）不够：侧边栏表面是**合成器层**（`[data-sidebar-right-panel]` 内 `[data-dockkit-host]` 的 `transform: translateX(561px→0)` 过渡），而中间列是主线程 `grid-template-columns` 过渡；主线程一卡帧合成器仍继续动（实测 `Page.startScreencast` 帧里环境卡停在旧布局位置被侧边栏盖住，而我们的 strip 仍画在侧边栏上面）。rAF 里读 rect 得到的 clip 永远和主线程布局同相（cut 恒为 −14），对合成器领先的帧无能为力——1.0.60 实测帧仍探出（cast60-open）。clip-path 代码在 1.0.61 已移除。

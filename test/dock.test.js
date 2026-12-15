@@ -114,6 +114,31 @@ test('a sunk band adopts the session panel horizontal span', () => {
   assert.equal(alignUnderPanel(null, 280, 2560), null)
 })
 
+test('bundle metadata names the companion cards and the fallback contract (discovery guard)', () => {
+  const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  // DSH Plugin Manager shows meta.title / meta.description from the exported locale JSON; the
+  // package description is the fallback when no locale meta exists. Both must name the cards
+  // the dock is for, so a user or an agent reading the plugin learns who pairs with it.
+  assert.equal(manifest.exports['./locale/*.json'], './locale/*.json');
+  assert.ok(manifest.files.includes('locale/*.json'), 'locale files must ship in the package');
+  for (const name of ['dsh-ustc-quota', 'dsh-loci', 'dsh-codex-advisor']) {
+    assert.ok(manifest.description.includes(name), 'package description must name ' + name);
+  }
+  for (const file of ['en', 'zh']) {
+    const meta = JSON.parse(readFileSync(new URL('../locale/' + file + '.json', import.meta.url), 'utf8')).meta;
+    assert.ok(meta.title && meta.title.length > 0, file + ' meta.title missing');
+    assert.ok(meta.description && meta.description.length > 20, file + ' meta.description missing');
+    for (const name of ['dsh-ustc-quota', 'dsh-loci', 'dsh-codex-advisor']) {
+      assert.ok(meta.description.includes(name), file + ' meta.description must name ' + name);
+    }
+  }
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  assert.match(readme, /## Pairs with/);
+  assert.match(readme, /Agent note/);
+  assert.match(readme, /Fallback and discovery contract/);
+  assert.match(readme, /dsh-panel-dock/);
+});
+
 test('constants in client.js match this model (drift guard)', () => {
   const src = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
   const num = (name) => {

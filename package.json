@@ -1,7 +1,7 @@
 {
   "name": "dsh-panel-dock",
-  "version": "1.0.61",
-  "description": "One owner for plugin panels: a real right-hand column beside the conversation, plus a managed left stack.",
+  "version": "1.0.62",
+  "description": "One owner for plugin panels: a dockable right-hand column beside the conversation plus a managed left stack. Pairs with card plugins such as dsh-ustc-quota, dsh-loci and dsh-codex-advisor.",
   "type": "module",
   "license": "MIT",
   "author": "Awenforever",
@@ -16,12 +16,16 @@
     "deepseek-harness",
     "panel",
     "dock",
-    "layout"
+    "layout",
+    "dsh-ustc-quota",
+    "dsh-loci",
+    "dsh-codex-advisor"
   ],
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
     "./dock-core": "./dock-core.js",
+    "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "files": [
@@ -29,6 +33,7 @@
     "client.js",
     "dock-core.js",
     "cordis.patch.yml",
+    "locale/*.json",
     "README.md",
     "LICENSE"
   ],
