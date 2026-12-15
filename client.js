@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.57'
+    const VERSION = '1.0.58'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -827,6 +827,7 @@ window.__ModuleLoader__.load({
       const [scrolls, setScrolls] = React.useState(false)
       const stack = React.useRef(null)
       const measureStack = React.useRef(() => {})
+      const shownGeo = React.useRef(null)
 
       React.useEffect(() => {
         let raf = 0
@@ -942,13 +943,25 @@ window.__ModuleLoader__.load({
         style.scrollbarWidth = 'none'
       }
 
+      // Out of sight (no session panel on this view): keep the geometry the band had
+      // while it was last visible. Recomputing it for 轨迹 / settings / 开始 uses that
+      // page's plan (often the 280px minimum), the cards inside measure their own width
+      // and switch layout, then switch back on return — the visible "cards change shape"
+      // after 轨迹 -> 对话. Visibility (CSS) does the hiding; the box stays as it was.
+      let bandStyle = style
+      if (bandHidden) {
+        if (shownGeo.current) bandStyle = Object.assign({}, shownGeo.current, { visibility: 'hidden' })
+      } else {
+        shownGeo.current = Object.assign({}, style)
+      }
+
       return h('div', {
         'data-panel-dock-strip': '',
         'data-panel-dock-sunk': sunk ? '' : undefined,
         'data-panel-dock-hidden': bandHidden && !ANCHOR_OK ? '' : undefined,
         'data-panel-dock-scrolls': scrolls ? '' : undefined,
         ref: stack,
-        style,
+        style: bandStyle,
       }, items.map((panel) => h(CardBoundary, {
         key: panel.id + ':' + revisionOf(panel.id),
         id: panel.id,
@@ -1588,6 +1601,7 @@ window.__ModuleLoader__.load({
       const band = React.useRef(null)
       const measureStack = React.useRef(null)
       const lastPlacement = React.useRef({ left: [], right: [], inBand: false })
+      const shownGeo = React.useRef(null)
 
       React.useEffect(() => {
         tray.poke = () => bump((n) => n + 1)
@@ -1773,6 +1787,15 @@ window.__ModuleLoader__.load({
           style.overflowX = 'hidden'
           style.scrollbarWidth = 'none'
         }
+        // Same freeze as RightHost: while the band is out of sight (no session panel on
+        // this view) keep the last visible box so cards that measure their own width do
+        // not flip layout and back when the view returns.
+        let bandStyle = style
+        if (bandHidden) {
+          if (shownGeo.current) bandStyle = Object.assign({}, shownGeo.current, { visibility: 'hidden' })
+        } else {
+          shownGeo.current = Object.assign({}, style)
+        }
         nodes.push(h('div', {
           key: 'band',
           'data-panel-dock-strip': '',
@@ -1780,7 +1803,7 @@ window.__ModuleLoader__.load({
           'data-panel-dock-hidden': bandHidden && !ANCHOR_OK ? '' : undefined,
           'data-panel-dock-scrolls': scrolls ? '' : undefined,
           ref: band,
-          style,
+          style: bandStyle,
         }))
       }
       for (const panel of all) {
@@ -2011,7 +2034,13 @@ window.__ModuleLoader__.load({
       // paint as the panel — no JS measurement, no React render, no frame of lag.
       '@supports (position-anchor: --x) {',
       '[data-session-panel]{anchor-name:--pd-session-panel}',
-      'html[data-pd-panel-feature]:not(:has([data-session-panel])) [data-panel-dock-strip]{display:none !important}',
+      'html[data-pd-panel-feature]:not(:has([data-session-panel])) [data-panel-dock-strip]{',
+      // visibility, not display: the band keeps its last laid-out box while out of sight.
+      // display:none collapsed the cards to 0px width; cards that measure themselves
+      // (dsh-ustc-quota switches to its narrow layout below 340px) flipped layout while
+      // hidden and flipped back a frame or two after returning, which read as the cards
+      // "changing shape" when switching 轨迹 -> 对话. React freezes the geometry too.
+      'visibility:hidden !important;pointer-events:none !important;}',
       // Keyed on the panel's presence, not on the renderer's sunk flag: the first frame
       // after the panel enters still renders with the old anchors (no panel), and a
       // sunk-gated rule let the band flash at its standalone box over the panel for

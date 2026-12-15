@@ -151,6 +151,8 @@ test('constants in client.js match this model (drift guard)', () => {
   assert.match(src, /hostPanelOn/);
   assert.match(src, /pdPanelAnchorIn/);
   assert.match(src, /pdPanelAnchorOut/);
+  assert.match(src, /shownGeo/);
+  assert.match(src, /visibility:hidden !important;pointer-events:none !important;/);
   assert.match(src, /margin-right:calc\(-1 \* var\(--panel-edge,8px\)\)/);
   assert.match(src, /data-session-panel-motion/);
   assert.match(src, /dsw-elevation-panel/);

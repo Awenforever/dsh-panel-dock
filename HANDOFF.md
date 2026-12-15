@@ -1198,6 +1198,14 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 实测（2026-12-12，重启后 CDP）：堆叠关 → 两卡 `static`、`y=0/146`、无重叠；堆叠开 → 容器 183、前卡 `y=0` 正立、后卡 `y=14`；再关完整还原；两种状态 `.loci-card-root` 均为 **1**。
 
 **1.0.45 同时收口 R6**：重跑 `pnpm install` 退出码 0，`EPERM` 未复现（`.modules.yaml` 直写探测 `write=OK`），判定为宿主占用文件句柄的瞬时锁。
+**1.0.58（隐藏时保留面板几何：轨迹→对话 不再「卡片变一下」）**
+
+从 轨迹（或其他无会话面板的视图）切回 对话时，USTC 卡片先高（rows 30px，卡高 201）后矮（rows 22px，卡高 150）。根因不在 dock 布局而在 USTC 卡片自身：它用 `ResizeObserver` 监听根宽度，`width < 340` 切到窄版式（`wideLayout = placement==='right' && !narrow`）。1.0.54 起隐藏规则是 `display:none`，strip 宽 0 → 卡片根宽 0 → narrow=true；切回对话时 strip 恢复 360（卡宽 342）→ ResizeObserver 下一次回调才 setNarrow(false) → 重渲染，于是有一帧（实测 437→615ms 间）看到窄版式（高 201）再跳回宽版式（高 150）。
+
+1.0.58 两处改动：
+- `html[data-pd-panel-feature]:not(:has([data-session-panel])) [data-panel-dock-strip]` 从 `display:none` 改为 `visibility:hidden;pointer-events:none`：隐藏时条带仍保留布局盒（宽度不塌到 0），卡片内的 ResizeObserver 不再被 0 宽触发。
+- 两个 Host 加 `shownGeo` ref：`bandHidden` 时沿用最后一次可见的几何（top/width/left/right/滚动 padding 等）并 `visibility:hidden`；只有可见时才更新。这样在 轨迹/设置/开始 等页面（plan 宽度可能只剩 280）也不会把卡片挤成窄版式，回来时宽度直接还是 360/卡宽 342。旧浏览器（非 anchor 模式）同样受益。
+
 **1.0.57（面板与右带共用同一条主线程动画时间线）**
 
 1.0.56 把面板 motion 改走 `margin-right`（布局属性，主线程逐帧），但右带自己的镜像动画 `pdPanelEnter/pdPanelExit` 仍是纯 opacity（合成器可单独推进）。主线程忙（点击后 React 重渲染会话）时，合成器上的右带 opacity 动画可能先跑到 1，而面板（主线程动画）还停在 opacity 0 → 有几帧「只有卡片、没有环境面板」（录屏可见）。1.0.57 将同一个动画同时用于面板与右带：`pdPanelAnchorIn/Out`（opacity + margin-right，后者对 `position:fixed; left/width 由 anchor 决定` 的右带不产生位移），选择器 `html[data-pd-panel-feature] [data-session-panel][data-session-panel-motion="enter|exit"], html[data-pd-panel-feature]:has([data-session-panel][data-session-panel-motion="enter|exit"]) [data-panel-dock-strip]`；两者在同一主线程帧上淡入/淡出并逐帧随布局移动。旧的纯 opacity 镜像规则保留给不支持 anchor 的旧浏览器。
