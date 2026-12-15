@@ -1198,6 +1198,17 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 实测（2026-12-12，重启后 CDP）：堆叠关 → 两卡 `static`、`y=0/146`、无重叠；堆叠开 → 容器 183、前卡 `y=0` 正立、后卡 `y=14`；再关完整还原；两种状态 `.loci-card-root` 均为 **1**。
 
 **1.0.45 同时收口 R6**：重跑 `pnpm install` 退出码 0，`EPERM` 未复现（`.modules.yaml` 直写探测 `write=OK`），判定为宿主占用文件句柄的瞬时锁。
+**1.0.52（原生级跟随：CSS anchor positioning + 镜像面板开合动画）**
+
+1.0.51 虽改用 ResizeObserver 驱动，但位置/宽度仍靠 JS 测量→React setState→下一帧写入 fixed 样式：打开右侧边栏（框架宽度动画 ~300ms）时，环境卡片随布局每帧移动，右带却慢 1–2 帧以上；面板关闭时环境卡片滑出，右带要等 DOM 移除后才开始自己 160ms 淡出，看起来迟钝/直接消失。
+
+1.0.52 改为让浏览器自己完成跟随：
+
+- **锚定**：`[data-session-panel] { anchor-name: --pd-session-panel }`；下沉的 strip 用 `position-anchor: --pd-session-panel` + `left: calc(anchor(right) - max(anchor-size(width), var(--pd-required-width, 0px)) - var(--pd-scroll-gutter,0px))`、`top: calc(anchor(bottom) + 6px - gutter)`、`width: max(anchor-size(width), required) + gutter*2`（均为 `!important` 覆盖 JS 内联值作为后备）。Chromium 152（`CSS.supports('position-anchor')` & `:has()`）走此路径；不支持的旧宿主仍走 1.0.51 的 JS 测量路径。实测 anchor 会跟随 anchor 元素的 `transform` 与宽度/尺寸变化，所以侧栏开合、面板宽度 clamp 变化、面板 enter/exit 平移全部同帧跟随。
+- **显示/隐藏**：`sessionPanelFeature()` 为真时在 `<html>` 打 `data-pd-panel-feature`；CSS `html[data-pd-panel-feature]:not(:has([data-session-panel])) [data-panel-dock-strip]{display:none!important}` 让 strip 在会话面板真正移除的同一帧消失（切换视图/设置/会话、面板关闭动画结束后），不再自己多淡出 160ms。锚定浏览器下不再写 `data-panel-dock-hidden`（仅旧路径保留）。
+- **开合动画镜像**：宿主 `SessionPanel` 只在用户切换面板显隐时播放 160ms cubic-bezier(.4,0,.2,1) 的 enter/exit（`data-session-panel-motion="enter|exit"`，transform `translateX(8px)` + opacity）。strip 的位移已由 anchor 跟随，故只需 `html:has([data-session-panel][data-session-panel-motion="enter|exit"]) [data-panel-dock-strip]` 上镜像同曲线/同时长的 opacity 动画（`pdPanelEnter`/`pdPanelExit`，exit forwards），并尊重 reduced-motion。视图切换/会话切换无宿主动画 → strip 也立即显示/隐藏，与原生一致。
+- strip 样式新增 `--pd-scroll-gutter`（滚动外壳）与 `--pd-required-width`（卡片最小要求）两个 CSS 变量供锚定公式使用；旧路径仍用内联 top/left/width 作为后备。
+
 **1.0.51（锚点改为事件驱动 + dock 就绪事件）**
 
 - **立即跟高**：`watchAnchorNodes(schedule)`（两处 host 的锚点 effect 都接入）——对 `[data-session-panel]` 挂 `ResizeObserver`（环境卡片展开/收起、内容加载等高度变化立刻触发），再对 `document.body` 挂 `MutationObserver(childList, subtree)` 捕捉会话面板的替换/出现/消失（切换会话、切视图、开关面板），节点变化时重挂 RO 并立刻 `schedule()`。原有的 700/800ms 定时轮询降级为兜底（窗口被遮挡等异常情况）。因此切换会话时下沉位置在下一帧就对齐，不再等一个轮询周期。

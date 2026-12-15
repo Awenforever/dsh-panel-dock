@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.51'
+    const VERSION = '1.0.52'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -26,6 +26,20 @@ window.__ModuleLoader__.load({
     // band only becomes a scroll container when the cards no longer fit the column,
     // and then it grows by the shadow's reach and pads the same amount back.
     const SHADOW_GUTTER = 16
+    // Chromium 125+ (DSH Desktop 0.3.0 runs Chromium 152) can anchor an element to
+    // another element's live box. The sunk band uses it so it follows the host session
+    // panel through CSS layout animations (right sidebar open/close, width clamp changes,
+    // the panel's own enter/exit slide) in the same paint, instead of waiting for a JS
+    // measurement plus a React render, which visibly lagged behind the native panel.
+    const ANCHOR_OK = (() => {
+      try {
+        return typeof CSS !== 'undefined' && typeof CSS.supports === 'function'
+          && CSS.supports('position-anchor', '--pd-session-panel')
+          && CSS.supports('top', 'anchor(--pd-session-panel bottom)')
+          && CSS.supports('width', 'max(anchor-size(--pd-session-panel width), 0px)')
+          && CSS.supports('selector(:has(*))')
+      } catch { return false }
+    })()
     // The panel declares the width below which its own content is no longer useful
     // (`minWidth` in define()). The dock never renders it narrower than that, and when
     // the whitespace is short it takes exactly the missing pixels out of the transcript.
@@ -422,6 +436,7 @@ window.__ModuleLoader__.load({
         } catch {}
       }
       if (feat && w) { try { w.__dshPanelDockPanelFeature = true } catch {} }
+      if (feat) { try { if (typeof document !== 'undefined' && document.documentElement) document.documentElement.setAttribute('data-pd-panel-feature', '') } catch {} }
       return feat
     }
 
@@ -877,6 +892,8 @@ window.__ModuleLoader__.load({
         // must not swallow clicks meant for the conversation behind it.
         pointerEvents: 'none',
         zIndex: 10000,
+        '--pd-scroll-gutter': (scrolls ? SHADOW_GUTTER : 0) + 'px',
+        '--pd-required-width': required + 'px',
       }
       style.width = width
       if (aligned) {
@@ -912,7 +929,7 @@ window.__ModuleLoader__.load({
       return h('div', {
         'data-panel-dock-strip': '',
         'data-panel-dock-sunk': sunk ? '' : undefined,
-        'data-panel-dock-hidden': bandHidden ? '' : undefined,
+        'data-panel-dock-hidden': bandHidden && !ANCHOR_OK ? '' : undefined,
         'data-panel-dock-scrolls': scrolls ? '' : undefined,
         ref: stack,
         style,
@@ -1720,6 +1737,8 @@ window.__ModuleLoader__.load({
           overflow: 'visible',
           pointerEvents: 'none',
           zIndex: 10000,
+          '--pd-scroll-gutter': (scrolls ? SHADOW_GUTTER : 0) + 'px',
+          '--pd-required-width': required + 'px',
         }
         style.width = aligned ? aligned.width : plan.width
         if (aligned) style.left = aligned.left
@@ -1742,7 +1761,7 @@ window.__ModuleLoader__.load({
           key: 'band',
           'data-panel-dock-strip': '',
           'data-panel-dock-sunk': sunk ? '' : undefined,
-          'data-panel-dock-hidden': bandHidden ? '' : undefined,
+          'data-panel-dock-hidden': bandHidden && !ANCHOR_OK ? '' : undefined,
           'data-panel-dock-scrolls': scrolls ? '' : undefined,
           ref: band,
           style,
@@ -1970,6 +1989,29 @@ window.__ModuleLoader__.load({
       'transition:opacity 160ms cubic-bezier(.4,0,.2,1),transform 160ms cubic-bezier(.4,0,.2,1);}',
       '[data-panel-dock-strip][data-panel-dock-hidden]{',
       'opacity:0;transform:translateX(8px);pointer-events:none;visibility:hidden;}',
+      // ---- native session-panel parity (Chromium anchor positioning) ----
+      // The host's session panel is a real layout box that the host moves, resizes and
+      // slides. Anchoring the band to that box makes the browser move it in the same
+      // paint as the panel — no JS measurement, no React render, no frame of lag.
+      '@supports (position-anchor: --x) {',
+      '[data-session-panel]{anchor-name:--pd-session-panel}',
+      'html[data-pd-panel-feature]:not(:has([data-session-panel])) [data-panel-dock-strip]{display:none !important}',
+      '[data-panel-dock-strip][data-panel-dock-sunk]{',
+      'position-anchor:--pd-session-panel;',
+      'left:calc(anchor(--pd-session-panel right) - max(anchor-size(--pd-session-panel width), var(--pd-required-width, 0px)) - var(--pd-scroll-gutter, 0px)) !important;',
+      'right:auto !important;',
+      'top:calc(anchor(--pd-session-panel bottom) + 6px - var(--pd-scroll-gutter, 0px)) !important;',
+      'width:calc(max(anchor-size(--pd-session-panel width), var(--pd-required-width, 0px)) + var(--pd-scroll-gutter, 0px) * 2) !important;',
+      '}',
+      '}',
+      // Mirror the panel's own enter/exit opacity animation (160ms, same curve). The
+      // slide part is the panel's transform, which the anchor already follows. Other
+      // changes — session switch, view switch — have no host animation and stay instant.
+      '@keyframes pdPanelEnter{from{opacity:0}to{opacity:1}}',
+      '@keyframes pdPanelExit{from{opacity:1}to{opacity:0}}',
+      'html:has([data-session-panel][data-session-panel-motion="enter"]) [data-panel-dock-strip]{animation:pdPanelEnter 160ms cubic-bezier(.4,0,.2,1);}',
+      'html:has([data-session-panel][data-session-panel-motion="exit"]) [data-panel-dock-strip]{animation:pdPanelExit 160ms cubic-bezier(.4,0,.2,1) forwards;}',
+      '@media (prefers-reduced-motion: reduce){html:has([data-session-panel][data-session-panel-motion]) [data-panel-dock-strip]{animation:none}}',
       '[data-panel-dock-strip][data-panel-dock-sunk] [data-panel-dock-frame]{',
       'background:var(--pd-card-bg) !important;',
       'border-radius:var(--dsw-radius-lg,16px) !important;',
@@ -2059,6 +2101,9 @@ window.__ModuleLoader__.load({
     ].join('')
     function apply(ctx) {
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-panel-dock: locale')
+      ctx.effect(() => {
+        try { sessionPanelFeature(typeof document !== 'undefined' && Boolean(document.querySelector('[data-session-panel]'))) } catch {}
+      }, 'dsh-panel-dock: panel feature')
       ctx.effect(() => {
         try { stampTheme() } catch (e) {}
         const timer = setInterval(() => { try { stampTheme() } catch (e) {} }, 2000)

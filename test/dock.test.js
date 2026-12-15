@@ -145,6 +145,9 @@ test('constants in client.js match this model (drift guard)', () => {
   assert.match(src, /__dshPanelDockGen/);
   assert.match(src, /watchAnchorNodes/);
   assert.match(src, /dsh-panel-dock-ready/);
+  assert.match(src, /position-anchor:--pd-session-panel/);
+  assert.match(src, /anchor\(--pd-session-panel bottom\)/);
+  assert.match(src, /data-session-panel-motion/);
   assert.match(src, /dsw-elevation-panel/);
   assert.match(src, /const STICKY_PLAN_MS = 2500/);
 })
