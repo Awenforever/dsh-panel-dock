@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.58'
+    const VERSION = '1.0.59'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -947,10 +947,13 @@ window.__ModuleLoader__.load({
       // while it was last visible. Recomputing it for 轨迹 / settings / 开始 uses that
       // page's plan (often the 280px minimum), the cards inside measure their own width
       // and switch layout, then switch back on return — the visible "cards change shape"
-      // after 轨迹 -> 对话. Visibility (CSS) does the hiding; the box stays as it was.
+      // after 轨迹 -> 对话. Hiding itself is left to the CSS :has() rule (same style
+      // recalc that inserts/removes the panel, so it flips in the same frame); an inline
+      // visibility:hidden from the frozen style would outlive the moment the panel
+      // returns by one React render (measured: one hidden frame on a session switch).
       let bandStyle = style
       if (bandHidden) {
-        if (shownGeo.current) bandStyle = Object.assign({}, shownGeo.current, { visibility: 'hidden' })
+        if (shownGeo.current) bandStyle = shownGeo.current
       } else {
         shownGeo.current = Object.assign({}, style)
       }
@@ -1789,10 +1792,10 @@ window.__ModuleLoader__.load({
         }
         // Same freeze as RightHost: while the band is out of sight (no session panel on
         // this view) keep the last visible box so cards that measure their own width do
-        // not flip layout and back when the view returns.
+        // not flip layout and back when the view returns. The CSS :has() rule hides it.
         let bandStyle = style
         if (bandHidden) {
-          if (shownGeo.current) bandStyle = Object.assign({}, shownGeo.current, { visibility: 'hidden' })
+          if (shownGeo.current) bandStyle = shownGeo.current
         } else {
           shownGeo.current = Object.assign({}, style)
         }

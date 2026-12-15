@@ -1198,6 +1198,10 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 实测（2026-12-12，重启后 CDP）：堆叠关 → 两卡 `static`、`y=0/146`、无重叠；堆叠开 → 容器 183、前卡 `y=0` 正立、后卡 `y=14`；再关完整还原；两种状态 `.loci-card-root` 均为 **1**。
 
 **1.0.45 同时收口 R6**：重跑 `pnpm install` 退出码 0，`EPERM` 未复现（`.modules.yaml` 直写探测 `write=OK`），判定为宿主占用文件句柄的瞬时锁。
+**1.0.59（隐藏交给 CSS :has()，frozen 样式不再带内联 visibility）**
+
+1.0.58 的 frozen `bandStyle` 里带了 `visibility:'hidden'`。切会话时宿主先挂上新 aside（DOM），而 dock 的 `anchors` React 状态要等 MutationObserver→rAF→setState 才追上，期间那一次渲染仍按 `bandHidden` 走 frozen 样式 → 面板已经出现、右带却还有一帧内联 `visibility:hidden`（实测 session 切换后一帧 `aside=docked` 但 strip `vis:hidden`）。1.0.59 从 frozen 样式里移除 `visibility`，隐藏完全交给 CSS `html[data-pd-panel-feature]:not(:has([data-session-panel])) [data-panel-dock-strip]`（与面板插入/移除同一次样式计算翻转，同帧）；legacy（非 anchor）路径仍由 `data-panel-dock-hidden` 控制。1.0.58 的「隐藏时冻结几何」不变（`shownGeo` 仅提供 top/width/left/right，不再含 visibility）。
+
 **1.0.58（隐藏时保留面板几何：轨迹→对话 不再「卡片变一下」）**
 
 从 轨迹（或其他无会话面板的视图）切回 对话时，USTC 卡片先高（rows 30px，卡高 201）后矮（rows 22px，卡高 150）。根因不在 dock 布局而在 USTC 卡片自身：它用 `ResizeObserver` 监听根宽度，`width < 340` 切到窄版式（`wideLayout = placement==='right' && !narrow`）。1.0.54 起隐藏规则是 `display:none`，strip 宽 0 → 卡片根宽 0 → narrow=true；切回对话时 strip 恢复 360（卡宽 342）→ ResizeObserver 下一次回调才 setNarrow(false) → 重渲染，于是有一帧（实测 437→615ms 间）看到窄版式（高 201）再跳回宽版式（高 150）。
