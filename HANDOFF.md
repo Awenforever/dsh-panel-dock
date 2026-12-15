@@ -1198,6 +1198,10 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 实测（2026-12-12，重启后 CDP）：堆叠关 → 两卡 `static`、`y=0/146`、无重叠；堆叠开 → 容器 183、前卡 `y=0` 正立、后卡 `y=14`；再关完整还原；两种状态 `.loci-card-root` 均为 **1**。
 
 **1.0.45 同时收口 R6**：重跑 `pnpm install` 退出码 0，`EPERM` 未复现（`.modules.yaml` 直写探测 `write=OK`），判定为宿主占用文件句柄的瞬时锁。
+**1.0.54（显示会话面板的入场首帧不再闪一下未下沉的旧位置）**
+
+1.0.52 的锚定几何与下沉表面样式都挂在 `data-panel-dock-sunk`，而那是 React 根据 JS 测量的 anchors 算出来的。点击「显示会话面板」时，宿主的会话面板 enter 动画开始后的头一两帧里，dock 的 `anchors.aside` 还是旧的 null（RO/MO→rAF→setState→重渲染要晚一两帧），`sunk=false`：strip 用未下沉的独立几何（top=base，宽 280，x=2274）被渲染出来，正好压在正在淡入的环境面板上；下一帧 JS 追上后才跳回面板下方。1.0.54 把判据搬到 CSS：`html[data-pd-panel-feature]:has([data-session-panel]) [data-panel-dock-strip]` 与 `[data-panel-dock-sunk]` 并列作为锚定几何与 frame 表面（`--pd-card-bg` / 圆角 / 无边框 / 阴影）的选择器条件；`stampTheme()` 里 band frame 的 sunk 判定也加 `ANCHOR_OK && hostPanelOn()`。`:has()` 在插入面板的同一次样式计算就翻转，所以面板入场的第一帧 strip 就已经在面板下方同宽同位置，再叠加 `pdPanelEnter` 的 opacity 淡入。没有 panel 的旧宿主/浏览器不受影响（`:has` 不在 @supports 外的旧路径上）。
+
 **1.0.53（修复 1.0.52 特性标记未落到 html 的问题）**
 
 `sessionPanelFeature()` 早退分支（`window.__dshPanelDockPanelFeature === true`）原先直接 return，不清 `data-pd-panel-feature`；从 1.0.51 热升级时该 window 标记已为 true，导致 `html[data-pd-panel-feature]` 为 null，`not(:has([data-session-panel]))` 隐藏规则不生效（关掉会话面板后 strip 不消失）。现在早退分支也调用 `mark()` 写 html 属性；并在 `apply()` 的 `panel feature` effect 里初始化调用。

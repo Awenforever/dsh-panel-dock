@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.53'
+    const VERSION = '1.0.54'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -40,6 +40,14 @@ window.__ModuleLoader__.load({
           && CSS.supports('selector(:has(*))')
       } catch { return false }
     })()
+
+    // True while the host's session panel is in the DOM. In anchor mode the CSS keys
+    // geometry and surface on this (`:has()`), not on React state: on the frame the panel
+    // re-enters, the previous render's anchors still say "no panel" (sunk=false) for a
+    // frame or two, and the band used to flash at its standalone position over the panel.
+    function hostPanelOn() {
+      try { return typeof document !== 'undefined' && Boolean(document.querySelector('[data-session-panel]')) } catch { return false }
+    }
     // The panel declares the width below which its own content is no longer useful
     // (`minWidth` in define()). The dock never renders it narrower than that, and when
     // the whitespace is short it takes exactly the missing pixels out of the transcript.
@@ -317,6 +325,7 @@ window.__ModuleLoader__.load({
         const frame = frames[i]
         const inLeft = Boolean(frame.closest('[data-panel-dock-left]'))
         const sunk = Boolean(frame.closest('[data-panel-dock-strip][data-panel-dock-sunk]'))
+          || (ANCHOR_OK && Boolean(frame.closest('[data-panel-dock-strip]')) && hostPanelOn())
         if (sunk) {
           if (sunkBg === null) sunkBg = sunkPanelBackground() || ''
         }
@@ -1999,7 +2008,11 @@ window.__ModuleLoader__.load({
       '@supports (position-anchor: --x) {',
       '[data-session-panel]{anchor-name:--pd-session-panel}',
       'html[data-pd-panel-feature]:not(:has([data-session-panel])) [data-panel-dock-strip]{display:none !important}',
-      '[data-panel-dock-strip][data-panel-dock-sunk]{',
+      // Keyed on the panel's presence, not on the renderer's sunk flag: the first frame
+      // after the panel enters still renders with the old anchors (no panel), and a
+      // sunk-gated rule let the band flash at its standalone box over the panel for
+      // those frames. :has() flips in the same style recalc that inserts the panel.
+      '[data-panel-dock-strip][data-panel-dock-sunk],html[data-pd-panel-feature]:has([data-session-panel]) [data-panel-dock-strip]{',
       'position-anchor:--pd-session-panel;',
       'left:calc(anchor(--pd-session-panel right) - max(anchor-size(--pd-session-panel width), var(--pd-required-width, 0px)) - var(--pd-scroll-gutter, 0px)) !important;',
       'right:auto !important;',
@@ -2015,7 +2028,8 @@ window.__ModuleLoader__.load({
       'html:has([data-session-panel][data-session-panel-motion="enter"]) [data-panel-dock-strip]{animation:pdPanelEnter 160ms cubic-bezier(.4,0,.2,1);}',
       'html:has([data-session-panel][data-session-panel-motion="exit"]) [data-panel-dock-strip]{animation:pdPanelExit 160ms cubic-bezier(.4,0,.2,1) forwards;}',
       '@media (prefers-reduced-motion: reduce){html:has([data-session-panel][data-session-panel-motion]) [data-panel-dock-strip]{animation:none}}',
-      '[data-panel-dock-strip][data-panel-dock-sunk] [data-panel-dock-frame]{',
+      '[data-panel-dock-strip][data-panel-dock-sunk] [data-panel-dock-frame],',
+      'html[data-pd-panel-feature]:has([data-session-panel]) [data-panel-dock-strip] [data-panel-dock-frame]{',
       'background:var(--pd-card-bg) !important;',
       'border-radius:var(--dsw-radius-lg,16px) !important;',
       'border:0 !important;',
