@@ -149,7 +149,8 @@ test('constants in client.js match this model (drift guard)', () => {
   assert.match(src, /anchor\(--pd-session-panel bottom\)/);
   assert.match(src, /panel-feature\]:has\(\[data-session-panel\]\) \[data-panel-dock-strip\]/);
   assert.match(src, /hostPanelOn/);
-  assert.match(src, /pdPanelShiftIn/);
+  assert.match(src, /pdPanelAnchorIn/);
+  assert.match(src, /pdPanelAnchorOut/);
   assert.match(src, /margin-right:calc\(-1 \* var\(--panel-edge,8px\)\)/);
   assert.match(src, /data-session-panel-motion/);
   assert.match(src, /dsw-elevation-panel/);

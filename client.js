@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.56'
+    const VERSION = '1.0.57'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -2026,14 +2026,20 @@ window.__ModuleLoader__.load({
       // Chromium resolves anchor geometry during layout. A transform/opacity animation
       // runs on the compositor and never re-runs layout, so the anchored band stayed at
       // the panel's first-frame position (+8px) for the whole 160ms enter and then snapped
-      // — measured on the painted frames: the cards sat 8 CSS px to the right of the
-      // panel during its slide, then jumped into line. Re-express the host's own enter /
-      // exit motion with a layout property (margin-right, same 8px edge, same timing and
-      // curve) so layout — and with it the anchor — updates on every frame.
-      '@keyframes pdPanelShiftIn{from{opacity:0;margin-right:calc(-1 * var(--panel-edge,8px))}to{opacity:1;margin-right:0}}',
-      '@keyframes pdPanelShiftOut{from{opacity:1;margin-right:0}to{opacity:0;margin-right:calc(-1 * var(--panel-edge,8px))}}',
-      'html[data-pd-panel-feature] [data-session-panel][data-session-panel-motion="enter"]{animation:pdPanelShiftIn 160ms cubic-bezier(.4,0,.2,1) !important}',
-      'html[data-pd-panel-feature] [data-session-panel][data-session-panel-motion="exit"]{animation:pdPanelShiftOut 160ms cubic-bezier(.4,0,.2,1) forwards !important}',
+      // — measured on the painted frames: the cards sat 8 CSS px right of the panel
+      // during the slide. Re-express the host's own enter/exit motion with a layout
+      // property (margin-right; .panel is absolute with right: var(--panel-edge)) so
+      // layout — and with it the anchor — updates on every frame. The band runs the same
+      // animation so panel and cards share one main-thread timeline (a composited-only
+      // opacity animation on the band could finish while the panel's layout animation
+      // was still waiting for a frame — cards visible, panel not). margin-right on the
+      // band is inert: its left and width come from the anchor rule.
+      '@keyframes pdPanelAnchorIn{from{opacity:0;margin-right:calc(-1 * var(--panel-edge,8px))}to{opacity:1;margin-right:0}}',
+      '@keyframes pdPanelAnchorOut{from{opacity:1;margin-right:0}to{opacity:0;margin-right:calc(-1 * var(--panel-edge,8px))}}',
+      'html[data-pd-panel-feature] [data-session-panel][data-session-panel-motion="enter"],',
+      'html[data-pd-panel-feature]:has([data-session-panel][data-session-panel-motion="enter"]) [data-panel-dock-strip]{animation:pdPanelAnchorIn 160ms cubic-bezier(.4,0,.2,1) !important}',
+      'html[data-pd-panel-feature] [data-session-panel][data-session-panel-motion="exit"],',
+      'html[data-pd-panel-feature]:has([data-session-panel][data-session-panel-motion="exit"]) [data-panel-dock-strip]{animation:pdPanelAnchorOut 160ms cubic-bezier(.4,0,.2,1) forwards !important}',
       '}',
       // Mirror the panel's own enter/exit opacity animation (160ms, same curve). The
       // slide part is the panel's transform, which the anchor already follows. Other

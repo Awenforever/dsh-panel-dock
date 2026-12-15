@@ -1198,6 +1198,10 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 实测（2026-12-12，重启后 CDP）：堆叠关 → 两卡 `static`、`y=0/146`、无重叠；堆叠开 → 容器 183、前卡 `y=0` 正立、后卡 `y=14`；再关完整还原；两种状态 `.loci-card-root` 均为 **1**。
 
 **1.0.45 同时收口 R6**：重跑 `pnpm install` 退出码 0，`EPERM` 未复现（`.modules.yaml` 直写探测 `write=OK`），判定为宿主占用文件句柄的瞬时锁。
+**1.0.57（面板与右带共用同一条主线程动画时间线）**
+
+1.0.56 把面板 motion 改走 `margin-right`（布局属性，主线程逐帧），但右带自己的镜像动画 `pdPanelEnter/pdPanelExit` 仍是纯 opacity（合成器可单独推进）。主线程忙（点击后 React 重渲染会话）时，合成器上的右带 opacity 动画可能先跑到 1，而面板（主线程动画）还停在 opacity 0 → 有几帧「只有卡片、没有环境面板」（录屏可见）。1.0.57 将同一个动画同时用于面板与右带：`pdPanelAnchorIn/Out`（opacity + margin-right，后者对 `position:fixed; left/width 由 anchor 决定` 的右带不产生位移），选择器 `html[data-pd-panel-feature] [data-session-panel][data-session-panel-motion="enter|exit"], html[data-pd-panel-feature]:has([data-session-panel][data-session-panel-motion="enter|exit"]) [data-panel-dock-strip]`；两者在同一主线程帧上淡入/淡出并逐帧随布局移动。旧的纯 opacity 镜像规则保留给不支持 anchor 的旧浏览器。
+
 **1.0.56（面板入场/退场动画改走布局属性，锚定不再卡在首帧 +8px）**
 
 1.0.52–1.0.55 之后「显示会话面板」仍会先错位一瞬：宿主面板的开合动画只动 `transform` + `opacity`（合成器跑），Chromium 的 anchor 几何是在布局阶段解析的，合成器动画不触发重排，于是锚定带子停留在面板动画第一帧的位置（面板右移 8px 时的 x），整个 160ms 入场期间卡片都在面板右侧 8 CSS px 处，动画结束（React 移除 motion 属性触发样式变化）才跳回对齐。rAF 探测此前显示 dx=0 是因为每次 `getBoundingClientRect()` 强制了布局（观察者效应）；改用 CDP 高分屏录屏逐帧量像素才测到 8px 偏差。
