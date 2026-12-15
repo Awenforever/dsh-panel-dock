@@ -102,3 +102,14 @@ export function sideOf(preferred, userSide, fallback) {
   if (base === 'right' && fallback) return 'left'
   return base === 'left' ? 'left' : 'right'
 }
+
+// DSH 0.3.0+ docks a content-sized session panel (「环境」) in the same right gutter the
+// band uses. When the band's horizontal span meets that panel, the band starts under it
+// (panel bottom + GAP) instead of covering it; otherwise the planned top stands.
+export function bandTop(baseTop, band, panel, gap) {
+  const g = Number.isFinite(gap) ? gap : GAP
+  if (!panel || !band) return baseTop
+  if (!(band.left < panel.right && band.right > panel.left)) return baseTop
+  const under = panel.bottom + g
+  return under > baseTop ? under : baseTop
+}

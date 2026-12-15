@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.46'
+    const VERSION = '1.0.47'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -401,6 +401,7 @@ window.__ModuleLoader__.load({
       let tabsSeen = false
       let pageRight = null
       let pageTop = 0
+      let aside = null
       try {
         // Views such as 轨迹/看板 keep the splitter in the DOM at 0x0 while it is not
         // shown. Measuring it yields `left:0/right:0`, which used to drag the band to the
@@ -488,7 +489,20 @@ window.__ModuleLoader__.load({
           railRight = railMemory.railRight
         }
       } catch {}
-      return { left, right, top, handleLeft, handleRight, railRight, areaRight, areaLeft, pageTop, tabsSeen, pageRight }
+      // DSH 0.3.0+ docks a content-sized session panel (「环境」) in the same right gutter
+      // at top: 12px. Measure its live box so the band can start under it instead of on
+      // top of it; the panel grows and shrinks with its sections, so this is re-measured
+      // on the same tick as every other anchor.
+      try {
+        const asideEl = document.querySelector('[data-session-panel]')
+        if (asideEl) {
+          const r = box(asideEl)
+          if (r.width > 0 && r.height > 0) {
+            aside = { left: Math.round(r.left), right: Math.round(r.right), bottom: Math.round(r.bottom) }
+          }
+        }
+      } catch {}
+      return { left, right, top, handleLeft, handleRight, railRight, areaRight, areaLeft, pageTop, tabsSeen, pageRight, aside }
     }
 
     function sameAnchors(a, b) {
@@ -496,6 +510,29 @@ window.__ModuleLoader__.load({
       return a.left === b.left && a.right === b.right && a.top === b.top
         && a.handleLeft === b.handleLeft && a.handleRight === b.handleRight
         && a.railRight === b.railRight && a.areaRight === b.areaRight && a.areaLeft === b.areaLeft
+        && ((!a.aside && !b.aside)
+          || (Boolean(a.aside) && Boolean(b.aside)
+            && a.aside.left === b.aside.left && a.aside.right === b.aside.right && a.aside.bottom === b.aside.bottom))
+    }
+
+    // When the band's horizontal span meets the host's session panel, start the band under
+    // it (panel bottom + GAP) instead of covering it; otherwise keep the planned top.
+    // dock-core.js has the same rule as a pure function (bandTop), guarded by the tests.
+    function bandTop(baseTop, band, panel) {
+      if (!panel || !band) return baseTop
+      if (!(band.left < panel.right && band.right > panel.left)) return baseTop
+      const under = panel.bottom + GAP
+      return under > baseTop ? under : baseTop
+    }
+
+    // The planned top for the band, after giving way to the host's session panel.
+    function planTop(plan, anchors) {
+      const base = plan.mode === 'page' ? plan.pageTop : (anchors ? anchors.top : 8)
+      if (typeof window === 'undefined') return base
+      const rightEdge = plan.mode === 'inner'
+        ? plan.left + plan.width
+        : window.innerWidth - Math.max(GAP, window.innerWidth - plan.rightEdge)
+      return bandTop(base, { left: rightEdge - plan.width, right: rightEdge }, anchors && anchors.aside)
     }
 
     // What the cards want, gap included.
@@ -672,7 +709,7 @@ window.__ModuleLoader__.load({
       const required = Math.min(MAX_PANEL_WIDTH, Math.max(MIN_WIDTH_FLOOR,
         items.reduce((widest, panel) => Math.max(widest, panel.minWidth || DEFAULT_MIN_WIDTH), 0)))
       const plan = planBand(anchors, required)
-      const top = plan.mode === 'page' ? plan.pageTop : (anchors ? anchors.top : 8)
+      const top = planTop(plan, anchors)
 
       // Publish the decision so the sidebar stack can take the cards over.
       React.useEffect(() => { setFallback(plan.mode === 'fallback') })
@@ -1440,7 +1477,7 @@ window.__ModuleLoader__.load({
       const required = Math.min(MAX_PANEL_WIDTH, Math.max(MIN_WIDTH_FLOOR,
         right.reduce((widest, panel) => Math.max(widest, panel.minWidth || DEFAULT_MIN_WIDTH), 0)))
       const plan = planBand(anchors, required)
-      const top = plan.mode === 'page' ? plan.pageTop : (anchors ? anchors.top : 8)
+      const top = planTop(plan, anchors)
       const inBand = plan.mode !== 'fallback' && right.length > 0
       React.useEffect(() => { setFallback(plan.mode === 'fallback') }, [plan.mode])
 

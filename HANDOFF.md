@@ -91,7 +91,7 @@ dock 保证**右带**里永不窄于它；空白不够时只取走差额。`pane
 |---|---|
 | 左 | `.widthHandle[data-side="right"]` 的 `right + 6` |
 | 右 | 轮次条按钮最小 `x − 6`，判据 `x > handleRight`（**不要用固定容差**，见 §6） |
-| 上 | `[data-conversation-tabs]` 行 `bottom + 6` |
+| 上 | `[data-conversation-tabs]` 行 `bottom + 6`；若水平区间与宿主会话面板 `[data-session-panel]` 相交，则改为 `max(top, 面板 bottom + 6)`（0.3.0 新增「环境」卡，放在同一右角；见 1.0.47） |
 | 下 | `8` |
 
 宽度与锚定：
@@ -1198,6 +1198,14 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 实测（2026-12-12，重启后 CDP）：堆叠关 → 两卡 `static`、`y=0/146`、无重叠；堆叠开 → 容器 183、前卡 `y=0` 正立、后卡 `y=14`；再关完整还原；两种状态 `.loci-card-root` 均为 **1**。
 
 **1.0.45 同时收口 R6**：重跑 `pnpm install` 退出码 0，`EPERM` 未复现（`.modules.yaml` 直写探测 `write=OK`），判定为宿主占用文件句柄的瞬时锁。
+**1.0.47（避让 0.3.0 宿主的会话面板「环境」）**
+
+0.3.0 起宿主在会话右侧同一块空白带里停靠了一块自己的会话面板（`@deepseek-ai/dsh-client-ui-session-panel`，`conversation.chat.aside` 槽位，`aside[data-session-panel="docked|overlay"]`；含「环境」以及 forge 变更请求、子智能体、后台任务等分栏）。它的宽 300–360px（浮层 280px），顶在标题栏下 12px，**高随内容变化**，正好压在右带原位置（实测 2560 视口：面板 x=2185 w=360，右带 x=2274 w=280）。
+
+**做法（A：自动下沉）**：`measureAnchors()` 多量一个锚点 `[data-session-panel]`（宽/高 > 0 才算），`sameAnchors()` 参与比较；`planTop()` 若发现右带水平区间与面板相交，就把 `top = max(原 top, 面板 bottom + GAP)`。纯函数 `bandTop()` 在 `dock-core.js`，由单测覆盖。复用现有 tick（2500ms 安全网 + ResizeObserver 观察对话列；面板高度变化最迟一个 tick 跟随）。只在有面板的视图（Chat）生效，其它视图/面板关闭时行为与之前完全一致。
+
+未采用「打不过就加入」：`conversation.chat.aside` 是 **single** 槽位，占它只能顶替宿主面板（「环境」/子智能体/后台任务整块消失）；其内部的 `conversation.session.panel.section` 是 list 可加一个分栏，但那是把 dock 卡片变成会话面板里的一个 block，独立右带/堆叠/换边/frame 都失效（见用户后续决定）。
+
 **1.0.46（适配 DSH 0.3.0-rc.1：放宽 engines，复验四项宿主契约）**
 
 DSH 官方 nightly 馈送（`https://download.deepseek.com/dsh-desk/feeds/win-x64/nightly.yml`）2026-12-12 发布 **0.3.0-rc.1**（安装包 sha512 `uHDwdrAl…`，311,474,648 B）。0.3.x 的加载器会做 `engines.dsh` 校验，旧范围 `<0.3.0-0` 会被直接拒绝（实测报错 `installation rejected: … incompatible with dsh 0.3.0-rc.1`，并自动回滚 package.json/lockfile/node_modules）。因此本版只做**范围放宽 + 真机复验**：
