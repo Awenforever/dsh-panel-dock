@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.52'
+    const VERSION = '1.0.53'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -424,7 +424,10 @@ window.__ModuleLoader__.load({
     // so a hot reload keeps it even when the boot object is gone.
     function sessionPanelFeature(panelSeen) {
       const w = typeof window === 'undefined' ? null : window
-      if (w && w.__dshPanelDockPanelFeature === true) return true
+      const mark = () => {
+        try { if (typeof document !== 'undefined' && document.documentElement) document.documentElement.setAttribute('data-pd-panel-feature', '') } catch {}
+      }
+      if (w && w.__dshPanelDockPanelFeature === true) { mark(); return true }
       let feat = Boolean(panelSeen)
       if (!feat && w) {
         try {
@@ -436,7 +439,7 @@ window.__ModuleLoader__.load({
         } catch {}
       }
       if (feat && w) { try { w.__dshPanelDockPanelFeature = true } catch {} }
-      if (feat) { try { if (typeof document !== 'undefined' && document.documentElement) document.documentElement.setAttribute('data-pd-panel-feature', '') } catch {} }
+      if (feat) mark()
       return feat
     }
 

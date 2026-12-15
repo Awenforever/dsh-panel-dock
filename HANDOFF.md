@@ -1198,6 +1198,10 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 实测（2026-12-12，重启后 CDP）：堆叠关 → 两卡 `static`、`y=0/146`、无重叠；堆叠开 → 容器 183、前卡 `y=0` 正立、后卡 `y=14`；再关完整还原；两种状态 `.loci-card-root` 均为 **1**。
 
 **1.0.45 同时收口 R6**：重跑 `pnpm install` 退出码 0，`EPERM` 未复现（`.modules.yaml` 直写探测 `write=OK`），判定为宿主占用文件句柄的瞬时锁。
+**1.0.53（修复 1.0.52 特性标记未落到 html 的问题）**
+
+`sessionPanelFeature()` 早退分支（`window.__dshPanelDockPanelFeature === true`）原先直接 return，不清 `data-pd-panel-feature`；从 1.0.51 热升级时该 window 标记已为 true，导致 `html[data-pd-panel-feature]` 为 null，`not(:has([data-session-panel]))` 隐藏规则不生效（关掉会话面板后 strip 不消失）。现在早退分支也调用 `mark()` 写 html 属性；并在 `apply()` 的 `panel feature` effect 里初始化调用。
+
 **1.0.52（原生级跟随：CSS anchor positioning + 镜像面板开合动画）**
 
 1.0.51 虽改用 ResizeObserver 驱动，但位置/宽度仍靠 JS 测量→React setState→下一帧写入 fixed 样式：打开右侧边栏（框架宽度动画 ~300ms）时，环境卡片随布局每帧移动，右带却慢 1–2 帧以上；面板关闭时环境卡片滑出，右带要等 DOM 移除后才开始自己 160ms 淡出，看起来迟钝/直接消失。
