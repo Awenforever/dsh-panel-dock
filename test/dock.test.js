@@ -156,5 +156,8 @@ test('constants in client.js match this model (drift guard)', () => {
   assert.match(src, /margin-right:calc\(-1 \* var\(--panel-edge,8px\)\)/);
   assert.match(src, /data-session-panel-motion/);
   assert.match(src, /dsw-elevation-panel/);
+  assert.match(src, /clampBandToRightBar/);
+  assert.match(src, /data-rightbar-col/);
+  assert.match(src, /watchRightbarMotion/);
   assert.match(src, /const STICKY_PLAN_MS = 2500/);
 })

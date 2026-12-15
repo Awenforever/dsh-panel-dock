@@ -1198,6 +1198,12 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 实测（2026-12-12，重启后 CDP）：堆叠关 → 两卡 `static`、`y=0/146`、无重叠；堆叠开 → 容器 183、前卡 `y=0` 正立、后卡 `y=14`；再关完整还原；两种状态 `.loci-card-root` 均为 **1**。
 
 **1.0.45 同时收口 R6**：重跑 `pnpm install` 退出码 0，`EPERM` 未复现（`.modules.yaml` 直写探测 `write=OK`），判定为宿主占用文件句柄的瞬时锁。
+**1.0.60（右带在右侧边栏滑入/滑出时被同一边缘裁切：与宿主「环境」卡一致）**
+
+打开/收起宿主右侧边栏（开始/文件/终端）时，`.mP3x-q_frame` 的 `grid-template-columns` 过渡把中间列收窄（main-thread），同时 `[data-sidebar-right-panel] [data-dockkit-host]`（dockkit tabCell）做 `transform: translateX(561px→0)` 合成器过渡（同 0.3s cubic-bezier(.4,0,.2,1)），二者保持 host.x == rightbar-col.x。宿主自己的会话面板（环境卡）在中间列里，被滑入的侧边栏盖住（在侧边栏左缘处被裁）；我们的右带在 `shell.overlay`（z-index 20，晚于 rightbarCol 的层），z-index 10000，所以**浮在侧边栏上面**——所以打开侧边栏的动画里，环境卡被裁而 USTC/Memory/Codex 三张卡探出到侧边栏上方（用户截图）。
+
+1.0.60：`clampBandToRightBar(el)` 用 `[data-rightbar-col]` 的 rect.left 作为边界（实测它等于侧边栏表面绘制出来的左缘；逐帧 screencast 像素验证），若 `strip.right > col.left` 则设 `el.style.clipPath = 'inset(0 <cut>px 0 0)'`，否则清空。两个 Host 的 `sync` 里调用；TrayHost 另外用 `watchRightbarMotion(wakeClip)` 监听 document 捕获的 `transitionrun/transitionstart`（目标在 rightbar-col 内或包含 sidebar-right-panel，即 frame 的 grid 过渡），起动 1000ms 的 rAF ticker 每帧重算 clip，覆盖只有 transform 还在动的尾段。clip-path 只影响绘制/命中，不改变卡片测量宽度（不触发 1.0.58 那类宽度重排）。
+
 **1.0.59（隐藏交给 CSS :has()，frozen 样式不再带内联 visibility）**
 
 1.0.58 的 frozen `bandStyle` 里带了 `visibility:'hidden'`。切会话时宿主先挂上新 aside（DOM），而 dock 的 `anchors` React 状态要等 MutationObserver→rAF→setState 才追上，期间那一次渲染仍按 `bandHidden` 走 frozen 样式 → 面板已经出现、右带却还有一帧内联 `visibility:hidden`（实测 session 切换后一帧 `aside=docked` 但 strip `vis:hidden`）。1.0.59 从 frozen 样式里移除 `visibility`，隐藏完全交给 CSS `html[data-pd-panel-feature]:not(:has([data-session-panel])) [data-panel-dock-strip]`（与面板插入/移除同一次样式计算翻转，同帧）；legacy（非 anchor）路径仍由 `data-panel-dock-hidden` 控制。1.0.58 的「隐藏时冻结几何」不变（`shownGeo` 仅提供 top/width/left/right，不再含 visibility）。

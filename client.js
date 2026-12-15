@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.59'
+    const VERSION = '1.0.60'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -590,6 +590,48 @@ window.__ModuleLoader__.load({
       return Boolean(anchors && anchors.panelFeature && !anchors.aside)
     }
 
+    // The host's right sidebar (开始 / 文件 / 终端) paints above the conversation column:
+    // its pane covers the host's own session panel while the app frame's
+    // `grid-template-columns` transition shrinks the column and the pane's dockkit host
+    // translates in from the right (both 0.3s). Our band lives in shell.overlay
+    // (z-index 20), a later stacking layer than the rightbar column, so without help it
+    // floats OVER the sidebar for the length of the slide while the host's env card is
+    // cut off at the sidebar's left edge. Clip the band at that edge instead:
+    // [data-rightbar-col]'s left edge IS the sidebar surface's painted left edge for the
+    // whole transition (checked frame by frame against Page.startScreencast pixels).
+    function clampBandToRightBar(el) {
+      if (!el) return
+      const col = document.querySelector('[data-rightbar-col]')
+      let clip = ''
+      if (col) {
+        const c = col.getBoundingClientRect()
+        if (c.width > 0.5 && c.height > 0.5) {
+          const b = el.getBoundingClientRect()
+          const cut = Math.ceil(b.right - c.left)
+          if (cut > 0) clip = 'inset(0 ' + cut + 'px 0 0)'
+        }
+      }
+      if ((el.style.clipPath || '') !== clip) el.style.clipPath = clip
+    }
+
+    // Wake the clip ticker while the right sidebar animates. Resizing the observed
+    // conversation column already triggers sync per frame for the grid transition; this
+    // covers the transform tail and any run where only the transform is left moving.
+    function watchRightbarMotion(wake) {
+      if (typeof document === 'undefined') return () => {}
+      const onMotion = (ev) => {
+        const t = ev.target
+        if (!t || !t.closest) return
+        if (t.closest('[data-rightbar-col]') || (t.querySelector && t.querySelector('[data-sidebar-right-panel]'))) wake()
+      }
+      document.addEventListener('transitionrun', onMotion, true)
+      document.addEventListener('transitionstart', onMotion, true)
+      return () => {
+        document.removeEventListener('transitionrun', onMotion, true)
+        document.removeEventListener('transitionstart', onMotion, true)
+      }
+    }
+
     // Immediate anchor tracking instead of waiting for the next poll. The host's session
     // panel grows and shrinks as its sections expand/collapse and is remounted per
     // session, so watch the node itself: ResizeObserver reports every geometry change,
@@ -840,6 +882,7 @@ window.__ModuleLoader__.load({
           // The tick also re-checks the stack: a minimised or occluded window holds
           // ResizeObserver notifications back far longer than the user can see.
           measureStack.current()
+          clampBandToRightBar(stack.current)
         }
         const schedule = () => { if (!raf) raf = requestAnimationFrame(sync) }
         window.addEventListener('resize', schedule)
@@ -1623,11 +1666,23 @@ window.__ModuleLoader__.load({
           return undefined
         }
         let raf = 0
+        let clipRaf = 0
+        let clipUntil = 0
+        const tickClip = () => {
+          clipRaf = 0
+          clampBandToRightBar(band.current)
+          if (Date.now() < clipUntil) clipRaf = requestAnimationFrame(tickClip)
+        }
+        const wakeClip = () => {
+          clipUntil = Math.max(clipUntil, Date.now() + 1000)
+          if (!clipRaf) clipRaf = requestAnimationFrame(tickClip)
+        }
         const sync = () => {
           raf = 0
           const next = measureAnchors()
           setAnchors((prev) => (sameAnchors(prev, next) ? prev : next))
           if (measureStack.current) measureStack.current()
+          clampBandToRightBar(band.current)
         }
         const schedule = () => { if (!raf) raf = requestAnimationFrame(sync) }
         schedule()
@@ -1645,8 +1700,11 @@ window.__ModuleLoader__.load({
         }
         const timer = setInterval(schedule, 800)
         const unwatch = watchAnchorNodes(schedule)
+        const unwatchMotion = watchRightbarMotion(wakeClip)
         return () => {
           unwatch()
+          unwatchMotion()
+          if (clipRaf) cancelAnimationFrame(clipRaf)
           window.removeEventListener('resize', schedule)
           if (observer) observer.disconnect()
           clearInterval(timer)
