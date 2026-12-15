@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.47'
+    const VERSION = '1.0.48'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -286,12 +286,18 @@ window.__ModuleLoader__.load({
         if (name) root.style.setProperty(name, tokens[k])
       })
       const frames = document.querySelectorAll('[data-panel-dock-frame]')
+      let sunkBg = null
       for (let i = 0; i < frames.length; i++) {
         const frame = frames[i]
         const inLeft = Boolean(frame.closest('[data-panel-dock-left]'))
-        const bg = dark
+        const sunk = Boolean(frame.closest('[data-panel-dock-strip][data-panel-dock-sunk]'))
+        if (sunk) {
+          if (sunkBg === null) sunkBg = sunkPanelBackground() || ''
+        }
+        const hostBg = sunk && sunkBg ? sunkBg : null
+        const bg = hostBg || (dark
           ? (inLeft ? '#2e3135' : '#232528')
-          : (inLeft ? '#ffffff' : (THEME_TOKENS.light.bgRight || 'rgb(249,250,251)'))
+          : (inLeft ? '#ffffff' : (THEME_TOKENS.light.bgRight || 'rgb(249,250,251)')))
         frame.setAttribute('data-pd-theme', dark ? 'dark' : 'light')
         if (dark) frame.setAttribute('data-pd-dark', '')
         else frame.removeAttribute('data-pd-dark')
@@ -321,7 +327,7 @@ window.__ModuleLoader__.load({
       padding: '10px 9px 8px',
       borderRadius: 12,
       border: '1px solid var(--dsw-alias-border-l1, rgba(0,0,0,0.08))',
-      background: 'var(--dsw-specific-sidebar-fill, rgba(249,250,251,1))',
+      background: 'var(--pd-card-bg, var(--dsw-specific-sidebar-fill, rgba(249,250,251,1)))',
       color: 'var(--dsw-alias-label-primary, inherit)',
       // Surface is the dock's business as of 0.8.0: one background, one border, one
       // radius, one shadow for every card. Values are the ones the cards themselves used
@@ -535,6 +541,28 @@ window.__ModuleLoader__.load({
       return bandTop(base, { left: rightEdge - plan.width, right: rightEdge }, anchors && anchors.aside)
     }
 
+    // Once the band sinks under the host session panel it also adopts the panel's
+    // horizontal span: the two become one visual column. Never narrower than the widest
+    // card's required width, never wider than the band's own cap.
+    function alignUnderPanel(aside, required, vw) {
+      if (!aside) return null
+      const panelWidth = Math.max(0, aside.right - aside.left)
+      const width = Math.min(MAX_PANEL_WIDTH, Math.max(required || 0, panelWidth))
+      return { left: aside.right - width, right: Math.max(0, vw - aside.right), width }
+    }
+
+    // The background the band should paint when sunk under the host panel: sampled from
+    // the panel itself so it follows both themes (light #fff / dark host surface).
+    function sunkPanelBackground() {
+      try {
+        const asideEl = document.querySelector('[data-session-panel]')
+        if (!asideEl) return null
+        const c = getComputedStyle(asideEl).backgroundColor
+        if (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c
+      } catch {}
+      return null
+    }
+
     // What the cards want, gap included.
     function stackedHeight(el) {
       const kids = [...el.children]
@@ -709,10 +737,14 @@ window.__ModuleLoader__.load({
       const required = Math.min(MAX_PANEL_WIDTH, Math.max(MIN_WIDTH_FLOOR,
         items.reduce((widest, panel) => Math.max(widest, panel.minWidth || DEFAULT_MIN_WIDTH), 0)))
       const plan = planBand(anchors, required)
+      const baseTop = plan.mode === 'page' ? plan.pageTop : (anchors ? anchors.top : 8)
       const top = planTop(plan, anchors)
+      const sunk = top > baseTop
+      const aligned = sunk ? alignUnderPanel(anchors && anchors.aside, required, window.innerWidth) : null
 
       // Publish the decision so the sidebar stack can take the cards over.
       React.useEffect(() => { setFallback(plan.mode === 'fallback') })
+      React.useEffect(() => { try { stampTheme() } catch (e) {} }, [sunk, top])
 
       // A stack that fits stays a plain, non-clipping column, because a card may draw
       // outside its own box (its shadow). Scroll only when the cards exceed the column.
@@ -738,7 +770,7 @@ window.__ModuleLoader__.load({
       // The same goes for a column the band cannot hold: the cards moved to the sidebar.
       if (items.length === 0 || plan.mode === 'fallback') return null
 
-      const width = plan.width
+      const width = aligned ? aligned.width : plan.width
 
       const style = {
         position: 'fixed',
@@ -756,7 +788,10 @@ window.__ModuleLoader__.load({
         zIndex: 10000,
       }
       style.width = width
-      if (plan.mode === 'inner') {
+      if (aligned) {
+        // Sunk under the host session panel: take the panel's own horizontal span.
+        style.left = aligned.left
+      } else if (plan.mode === 'inner') {
         // The gutter between the transcript handle and the turn rail.
         style.left = plan.left
       } else {
@@ -785,6 +820,7 @@ window.__ModuleLoader__.load({
 
       return h('div', {
         'data-panel-dock-strip': '',
+        'data-panel-dock-sunk': sunk ? '' : undefined,
         'data-panel-dock-scrolls': scrolls ? '' : undefined,
         ref: stack,
         style,
@@ -1477,9 +1513,13 @@ window.__ModuleLoader__.load({
       const required = Math.min(MAX_PANEL_WIDTH, Math.max(MIN_WIDTH_FLOOR,
         right.reduce((widest, panel) => Math.max(widest, panel.minWidth || DEFAULT_MIN_WIDTH), 0)))
       const plan = planBand(anchors, required)
+      const baseTop = plan.mode === 'page' ? plan.pageTop : (anchors ? anchors.top : 8)
       const top = planTop(plan, anchors)
+      const sunk = top > baseTop
+      const aligned = sunk ? alignUnderPanel(anchors && anchors.aside, required, window.innerWidth) : null
       const inBand = plan.mode !== 'fallback' && right.length > 0
       React.useEffect(() => { setFallback(plan.mode === 'fallback') }, [plan.mode])
+      React.useEffect(() => { try { stampTheme() } catch (e) {} }, [sunk, top])
 
       // The wheel/click path must not wait for a React render: it re-applies the deck
       // straight from the last placement it knows about.
@@ -1586,15 +1626,16 @@ window.__ModuleLoader__.load({
           pointerEvents: 'none',
           zIndex: 10000,
         }
-        style.width = plan.width
-        if (plan.mode === 'inner') style.left = plan.left
+        style.width = aligned ? aligned.width : plan.width
+        if (aligned) style.left = aligned.left
+        else if (plan.mode === 'inner') style.left = plan.left
         else style.right = Math.max(GAP, window.innerWidth - plan.rightEdge)
         if (scrolls) {
           const gutter = SHADOW_GUTTER
           style.top = top - gutter
           style.height = Math.max(0, window.innerHeight - 8 - top) + gutter * 2
           style.bottom = 'auto'
-          style.width = plan.width + gutter * 2
+          style.width = (aligned ? aligned.width : plan.width) + gutter * 2
           if (style.left !== undefined) style.left -= gutter
           if (style.right !== undefined) style.right -= gutter
           style.padding = gutter
@@ -1605,6 +1646,7 @@ window.__ModuleLoader__.load({
         nodes.push(h('div', {
           key: 'band',
           'data-panel-dock-strip': '',
+          'data-panel-dock-sunk': sunk ? '' : undefined,
           'data-panel-dock-scrolls': scrolls ? '' : undefined,
           ref: band,
           style,
@@ -1795,7 +1837,7 @@ window.__ModuleLoader__.load({
       // stayed opaque with the rule present).
       // Stacked mode is for cycling cards: a card that fades while you reach for the
       // wheel only adds noise, so the glass hover is limited to the plain column.
-      '[data-panel-dock-strip]:not([data-panel-dock-deck]) [data-panel-dock-cell]:hover > [data-panel-dock-frame]{',
+      '[data-panel-dock-strip]:not([data-panel-dock-deck]):not([data-panel-dock-sunk]) [data-panel-dock-cell]:hover > [data-panel-dock-frame]{',
       'background:color-mix(in srgb,var(--dsw-specific-sidebar-fill,#f9fafb) 34%,transparent) !important;',
       'border-color:transparent !important;box-shadow:none !important;}',
       // ---- deck ----
@@ -1825,6 +1867,9 @@ window.__ModuleLoader__.load({
       'box-shadow:0 3px 12px 0 rgba(0,0,0,.55) !important;color-scheme:dark}',
       '[data-panel-dock-left] [data-panel-dock-frame][data-pd-dark]{background:#2e3135 !important}',
       '[data-panel-dock-strip] [data-panel-dock-frame][data-pd-dark]{background:#232528 !important}',
+      // Sunk under the host session panel: paint the panel's own surface colour (sampled
+      // into --pd-card-bg by stampTheme) so the two read as one column.
+      '[data-panel-dock-strip][data-panel-dock-sunk] [data-panel-dock-frame]{background:var(--pd-card-bg) !important}',
       '[data-panel-dock-deck] > [data-panel-dock-cell][data-panel-dock-rear] button,',
       '[data-panel-dock-deck] > [data-panel-dock-cell][data-panel-dock-rear] a,',
       '[data-panel-dock-deck] > [data-panel-dock-cell][data-panel-dock-rear] input,',

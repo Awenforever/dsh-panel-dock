@@ -1198,6 +1198,14 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 实测（2026-12-12，重启后 CDP）：堆叠关 → 两卡 `static`、`y=0/146`、无重叠；堆叠开 → 容器 183、前卡 `y=0` 正立、后卡 `y=14`；再关完整还原；两种状态 `.loci-card-root` 均为 **1**。
 
 **1.0.45 同时收口 R6**：重跑 `pnpm install` 退出码 0，`EPERM` 未复现（`.modules.yaml` 直写探测 `write=OK`），判定为宿主占用文件句柄的瞬时锁。
+**1.0.48（下沉后与宿主会话面板统一宽度与底色）**
+
+1.0.47 下沉后右带仍是自己的 280px 宽、浅灰底，与上方 360px 白底的「环境」面板是两列两色。1.0.48：
+
+- **宽度**：`alignUnderPanel(aside, required, vw)`（`dock-core.js` 纯函数，单测覆盖；client.js 内同名实现）——下沉时取面板的 `left/right` 与宽度（`clamp(required, 面板宽)` 且 ≤ 480），用 `style.left` 定位，不再按 `right:6` 贴窗口边；不沉时不改变。
+- **底色**：`stampTheme()` 对处于 `[data-panel-dock-strip][data-panel-dock-sunk]` 的 frame 采样宿主面板的 `backgroundColor`（浅色 `rgb(255,255,255)`、深色跟宿主），写到该 frame 的 `--pd-card-bg`；CSS 规则 `[data-panel-dock-strip][data-panel-dock-sunk] [data-panel-dock-frame]{background:var(--pd-card-bg)!important}` 用它；同时 `FRAME_STYLE.background` 改为 `var(--pd-card-bg, var(--dsw-specific-sidebar-fill, …))`，其它模式观感不变。下沉的条带也关掉 hovering 的 glass 效果（它不再压正文）。
+- 每次 `sunk`/`top` 变化时立即 `stampTheme()`（不必等 2s 定时器）；`data-panel-dock-sunk` 属性在两条渲染路径（TrayHost / RightHost）都写。
+
 **1.0.47（避让 0.3.0 宿主的会话面板「环境」）**
 
 0.3.0 起宿主在会话右侧同一块空白带里停靠了一块自己的会话面板（`@deepseek-ai/dsh-client-ui-session-panel`，`conversation.chat.aside` 槽位，`aside[data-session-panel="docked|overlay"]`；含「环境」以及 forge 变更请求、子智能体、后台任务等分栏）。它的宽 300–360px（浮层 280px），顶在标题栏下 12px，**高随内容变化**，正好压在右带原位置（实测 2560 视口：面板 x=2185 w=360，右带 x=2274 w=280）。

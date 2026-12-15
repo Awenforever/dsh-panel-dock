@@ -113,3 +113,14 @@ export function bandTop(baseTop, band, panel, gap) {
   const under = panel.bottom + g
   return under > baseTop ? under : baseTop
 }
+
+// Once the band gives way to the host's session panel it also adopts the panel's
+// horizontal span (same left/right edge, same width) so the two read as one column.
+// Never narrower than the widest card's required width, and never wider than the
+// band's own cap.
+export function alignUnderPanel(aside, required, vw) {
+  if (!aside) return null
+  const panelWidth = Math.max(0, aside.right - aside.left)
+  const width = Math.min(MAX_PANEL_WIDTH, Math.max(required || 0, panelWidth))
+  return { left: aside.right - width, right: Math.max(0, vw - aside.right), width }
+}

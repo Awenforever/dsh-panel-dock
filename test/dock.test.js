@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { GAP, MIN_WIDTH_FLOOR, MAX_COVER_RATIO, MAX_PANEL_WIDTH, DEFAULT_MIN_WIDTH, isVisibleAnchor, railColumn, pagePlan, planBand, sideOf, bandTop } from '../dock-core.js'
+import { GAP, MIN_WIDTH_FLOOR, MAX_COVER_RATIO, MAX_PANEL_WIDTH, DEFAULT_MIN_WIDTH, isVisibleAnchor, railColumn, pagePlan, planBand, sideOf, bandTop, alignUnderPanel } from '../dock-core.js'
 
 const VW = 2560
 const anchors = (over) => Object.assign({
@@ -106,6 +106,14 @@ test('the band starts under the host session panel when their spans meet', () =>
   assert.equal(bandTop(121, { left: 2274, right: 2554 }, null), 121)
 })
 
+test('a sunk band adopts the session panel horizontal span', () => {
+  const aside = { left: 2185, right: 2545, bottom: 423 }
+  assert.deepEqual(alignUnderPanel(aside, 280, 2560), { left: 2185, right: 15, width: 360 })
+  // a card that needs more than the panel width keeps its requirement (cap 480)
+  assert.deepEqual(alignUnderPanel(aside, 400, 2560), { left: 2145, right: 15, width: 400 })
+  assert.equal(alignUnderPanel(null, 280, 2560), null)
+})
+
 test('constants in client.js match this model (drift guard)', () => {
   const src = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
   const num = (name) => {
@@ -132,5 +140,6 @@ test('constants in client.js match this model (drift guard)', () => {
   assert.match(src, /const DECK_LEFT_PEEK = 24/);
   assert.match(src, /'data-panel-dock-frame'/);
   assert.match(src, /data-session-panel/);
+  assert.match(src, /data-panel-dock-sunk/);
   assert.match(src, /const STICKY_PLAN_MS = 2500/);
 })
