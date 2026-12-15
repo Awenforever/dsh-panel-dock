@@ -1198,6 +1198,12 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 实测（2026-12-12，重启后 CDP）：堆叠关 → 两卡 `static`、`y=0/146`、无重叠；堆叠开 → 容器 183、前卡 `y=0` 正立、后卡 `y=14`；再关完整还原；两种状态 `.loci-card-root` 均为 **1**。
 
 **1.0.45 同时收口 R6**：重跑 `pnpm install` 退出码 0，`EPERM` 未复现（`.modules.yaml` 直写探测 `write=OK`），判定为宿主占用文件句柄的瞬时锁。
+**1.0.56（面板入场/退场动画改走布局属性，锚定不再卡在首帧 +8px）**
+
+1.0.52–1.0.55 之后「显示会话面板」仍会先错位一瞬：宿主面板的开合动画只动 `transform` + `opacity`（合成器跑），Chromium 的 anchor 几何是在布局阶段解析的，合成器动画不触发重排，于是锚定带子停留在面板动画第一帧的位置（面板右移 8px 时的 x），整个 160ms 入场期间卡片都在面板右侧 8 CSS px 处，动画结束（React 移除 motion 属性触发样式变化）才跳回对齐。rAF 探测此前显示 dx=0 是因为每次 `getBoundingClientRect()` 强制了布局（观察者效应）；改用 CDP 高分屏录屏逐帧量像素才测到 8px 偏差。
+
+修复：`@supports (position-anchor: --x)` 内覆写宿主面板的 motion 动画（`[data-session-panel][data-session-panel-motion]`），用布局属性 `margin-right`（等价于 `translateX(±var(--panel-edge))`，因为 `.panel` 是 `position:absolute; right: var(--panel-edge)`）加 `opacity`，保持 160ms / cubic-bezier(.4,0,.2,1) / exit forwards。由于每帧走主线程布局，anchor 随之每帧更新。宿主 `onAnimationEnd` 只看 `target===currentTarget`，不校验动画名，所以动画结束仍能正常清除 motion 状态；行内元素动画的 end 事件冒泡被它忽略。strip 的镜像 opacity 动画（pdPanelEnter/pdPanelExit）保持不变。
+
 **1.0.55（入场首帧的卡片底色不再从旧的浅灰淡变到面板白）**
 
 1.0.54 后位置首帧就对了，但 `--pd-card-bg` 仍要等 React effect 里的 `stampTheme()` 才从隐藏时的默认浅灰切到面板白，且 frame 有 140ms 的 background-color transition，入场时能看到卡片底色灰→白淡变。1.0.55：`watchAnchorNodes` 在检测到会话面板节点出现/消失时（MutationObserver 微任务，下一次绘制之前）同步调一次 `stampTheme()`，所以面板入场的首个绘制帧 `--pd-card-bg` 已是面板色；下沉 frame 的规则里加 `transition:none !important`（停用 hover 玻璃那一套 140ms 过渡，下沉态本来就不走 hover 玻璃），底色不再从旧色过渡。

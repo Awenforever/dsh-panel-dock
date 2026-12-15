@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.55'
+    const VERSION = '1.0.56'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -2023,6 +2023,17 @@ window.__ModuleLoader__.load({
       'top:calc(anchor(--pd-session-panel bottom) + 6px - var(--pd-scroll-gutter, 0px)) !important;',
       'width:calc(max(anchor-size(--pd-session-panel width), var(--pd-required-width, 0px)) + var(--pd-scroll-gutter, 0px) * 2) !important;',
       '}',
+      // Chromium resolves anchor geometry during layout. A transform/opacity animation
+      // runs on the compositor and never re-runs layout, so the anchored band stayed at
+      // the panel's first-frame position (+8px) for the whole 160ms enter and then snapped
+      // — measured on the painted frames: the cards sat 8 CSS px to the right of the
+      // panel during its slide, then jumped into line. Re-express the host's own enter /
+      // exit motion with a layout property (margin-right, same 8px edge, same timing and
+      // curve) so layout — and with it the anchor — updates on every frame.
+      '@keyframes pdPanelShiftIn{from{opacity:0;margin-right:calc(-1 * var(--panel-edge,8px))}to{opacity:1;margin-right:0}}',
+      '@keyframes pdPanelShiftOut{from{opacity:1;margin-right:0}to{opacity:0;margin-right:calc(-1 * var(--panel-edge,8px))}}',
+      'html[data-pd-panel-feature] [data-session-panel][data-session-panel-motion="enter"]{animation:pdPanelShiftIn 160ms cubic-bezier(.4,0,.2,1) !important}',
+      'html[data-pd-panel-feature] [data-session-panel][data-session-panel-motion="exit"]{animation:pdPanelShiftOut 160ms cubic-bezier(.4,0,.2,1) forwards !important}',
       '}',
       // Mirror the panel's own enter/exit opacity animation (160ms, same curve). The
       // slide part is the panel's transform, which the anchor already follows. Other
