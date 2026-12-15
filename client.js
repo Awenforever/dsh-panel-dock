@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.50'
+    const VERSION = '1.0.51'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -563,6 +563,50 @@ window.__ModuleLoader__.load({
       return Boolean(anchors && anchors.panelFeature && !anchors.aside)
     }
 
+    // Immediate anchor tracking instead of waiting for the next poll. The host's session
+    // panel grows and shrinks as its sections expand/collapse and is remounted per
+    // session, so watch the node itself: ResizeObserver reports every geometry change,
+    // MutationObserver reports a replaced/removed panel. Both just call the same
+    // rAF-coalesced sync the timer already calls, so the band's top moves in the same
+    // frame as the panel instead of up to a poll interval later.
+    function watchAnchorNodes(schedule) {
+      if (typeof document === 'undefined') return () => {}
+      let asideEl = null
+      let resizeObserver = null
+      let mutationObserver = null
+      const attach = () => {
+        const next = document.querySelector('[data-session-panel]')
+        if (next === asideEl) return
+        if (asideEl && resizeObserver) {
+          try { resizeObserver.unobserve(asideEl) } catch {}
+        }
+        asideEl = next
+        if (asideEl && resizeObserver) {
+          try { resizeObserver.observe(asideEl) } catch {}
+        }
+        schedule()
+      }
+      if (typeof ResizeObserver !== 'undefined') {
+        resizeObserver = new ResizeObserver(() => schedule())
+        attach()
+      } else {
+        attach()
+      }
+      if (typeof MutationObserver !== 'undefined' && document.body) {
+        mutationObserver = new MutationObserver(() => {
+          const next = document.querySelector('[data-session-panel]')
+          if (next !== asideEl) attach()
+        })
+        try {
+          mutationObserver.observe(document.body, { childList: true, subtree: true })
+        } catch {}
+      }
+      return () => {
+        if (resizeObserver) { try { resizeObserver.disconnect() } catch {} }
+        if (mutationObserver) { try { mutationObserver.disconnect() } catch {} }
+      }
+    }
+
     // When the band's horizontal span meets the host's session panel, start the band under
     // it (panel bottom + GAP) instead of covering it; otherwise keep the planned top.
     // dock-core.js has the same rule as a pure function (bandTop), guarded by the tests.
@@ -768,7 +812,9 @@ window.__ModuleLoader__.load({
         const schedule = () => { if (!raf) raf = requestAnimationFrame(sync) }
         window.addEventListener('resize', schedule)
         const timer = setInterval(schedule, 700)
+        const unwatch = watchAnchorNodes(schedule)
         return () => {
+          unwatch()
           window.removeEventListener('resize', schedule)
           clearInterval(timer)
           if (raf) cancelAnimationFrame(raf)
@@ -1548,7 +1594,9 @@ window.__ModuleLoader__.load({
           if (column) observer.observe(column)
         }
         const timer = setInterval(schedule, 800)
+        const unwatch = watchAnchorNodes(schedule)
         return () => {
+          unwatch()
           window.removeEventListener('resize', schedule)
           if (observer) observer.disconnect()
           clearInterval(timer)
@@ -2056,11 +2104,20 @@ window.__ModuleLoader__.load({
         }
       ctx.effect(() => {
         try { window.__dshPanelDock = api } catch {}
+        // Tell cards that gate their native fallback on the dock that the global just
+        // appeared (or disappeared). Without this a card that mounted during a reload gap
+        // has to poll to find it again.
+        try {
+          window.dispatchEvent(typeof CustomEvent === 'function' ? new CustomEvent('dsh-panel-dock-ready') : new Event('dsh-panel-dock-ready'))
+        } catch {}
         // Disabling the plugin must hand the panels back to their own fallbacks, so the
         // global has to disappear with us -- leaving it behind silently keeps every card
         // believing the dock is alive.
         return () => {
-          try { if (window.__dshPanelDock === api) delete window.__dshPanelDock } catch {}
+          let had = false
+          try { had = window.__dshPanelDock === api } catch {}
+          try { if (had) delete window.__dshPanelDock } catch {}
+          if (had) { try { window.dispatchEvent(new Event('dsh-panel-dock-gone')) } catch {} }
         }
       }, 'dsh-panel-dock: global')
     }

@@ -1198,6 +1198,12 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 实测（2026-12-12，重启后 CDP）：堆叠关 → 两卡 `static`、`y=0/146`、无重叠；堆叠开 → 容器 183、前卡 `y=0` 正立、后卡 `y=14`；再关完整还原；两种状态 `.loci-card-root` 均为 **1**。
 
 **1.0.45 同时收口 R6**：重跑 `pnpm install` 退出码 0，`EPERM` 未复现（`.modules.yaml` 直写探测 `write=OK`），判定为宿主占用文件句柄的瞬时锁。
+**1.0.51（锚点改为事件驱动 + dock 就绪事件）**
+
+- **立即跟高**：`watchAnchorNodes(schedule)`（两处 host 的锚点 effect 都接入）——对 `[data-session-panel]` 挂 `ResizeObserver`（环境卡片展开/收起、内容加载等高度变化立刻触发），再对 `document.body` 挂 `MutationObserver(childList, subtree)` 捕捉会话面板的替换/出现/消失（切换会话、切视图、开关面板），节点变化时重挂 RO 并立刻 `schedule()`。原有的 700/800ms 定时轮询降级为兜底（窗口被遮挡等异常情况）。因此切换会话时下沉位置在下一帧就对齐，不再等一个轮询周期。
+- **dock 就绪事件**：`apply()` 设置 `window.__dshPanelDock` 后派发 `dsh-panel-dock-ready`，清理时若删掉的是自己的 global 再派发 `dsh-panel-dock-gone`。dsh-loci 的 `MemoryCard` 之前只捕获一次 global，若卡片恰好在面板重载间隙挂载就会永久停在左侧 fallback（与 dock 内卡片重影）；现在它每次 sync 重读 global 并监听这两个事件（另加 2s/250ms 兜底轮询）。
+- 测试 13/13；漂移守卫加 `watchAnchorNodes`、`dsh-panel-dock-ready`。
+
 **1.0.50（同步隐藏延迟从 2.5s 降到 0.8s）**
 
 1.0.49 的 `bandHidden` 依赖定时 tick；关闭/重开会话面板后最长等 2.5s 才同步。把 TrayHost 的安全轮询从 2500ms 降到 800ms（与 RightHost 轮询一致），面板关闭/重开后条带在 ≤0.8s 内跟着隐藏/恢复。
