@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.48'
+    const VERSION = '1.0.50'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     const GAP = 6
@@ -75,8 +75,19 @@ window.__ModuleLoader__.load({
       return set
     })()
 
-    function emit() { for (const fn of listeners) { try { fn() } catch {} } }
-    function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn) }
+    // A hot reload swaps this module but the previous copy keeps running its timers.
+    // Two theme timers then fight over the same frames every couple of seconds -- the
+    // band's colour blinks between the old and the new value. Each load takes a new
+    // generation; anything scheduled by an older one becomes a no-op.
+    const GENERATION = (() => {
+      const w = typeof window === 'undefined' ? null : window
+      const next = (w && Number(w.__dshPanelDockGen) ? Number(w.__dshPanelDockGen) : 0) + 1
+      if (w) { try { w.__dshPanelDockGen = next } catch {} }
+      return next
+    })()
+    const isCurrent = () => typeof window === 'undefined' || window.__dshPanelDockGen === GENERATION
+
+    function emit() { for (const fn of listeners) { try { fn() } catch {} } }    function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn) }
     // Stacking order: `order` ascending (missing = 100), ties keep registration order.
     // Registration order alone made a card's position depend on which plugin happened to
     // activate first -- nothing a card could reason about or fix from its own side.
@@ -249,6 +260,7 @@ window.__ModuleLoader__.load({
       },
     }
     const stampTheme = () => {
+      if (!isCurrent()) return
       const dark = hostIsDark()
       const base = THEME_TOKENS[dark ? 'dark' : 'light']
       // Semantic colours live here because the host's --dsw-alias-state-* are tuned for the
@@ -318,7 +330,8 @@ window.__ModuleLoader__.load({
         s.setProperty('--pd-card-shadow', tokens.shadow)
       }
     }
-    const themeTimer = setInterval(() => { try { stampTheme() } catch (e) {} }, 2000)
+    // Theme refresh lives in apply()'s ctx.effect so unloading the plugin (or a hot reload)
+    // clears it; the generation guard above also silences any timer from an older copy.
 
     const FRAME_STYLE = {
       boxSizing: 'border-box',
@@ -392,6 +405,26 @@ window.__ModuleLoader__.load({
     // Geometry of the right strip: between the transcript drag handle and the turn
     // navigator, starting under the conversation tabs. Both anchors belong to the
     // shipped layout, so they are measured rather than assumed.
+    // The host only gained the session panel (0.3.0+). On older hosts there is nothing to
+    // follow, so the band must keep its standalone behaviour. Latch the answer on window
+    // so a hot reload keeps it even when the boot object is gone.
+    function sessionPanelFeature(panelSeen) {
+      const w = typeof window === 'undefined' ? null : window
+      if (w && w.__dshPanelDockPanelFeature === true) return true
+      let feat = Boolean(panelSeen)
+      if (!feat && w) {
+        try {
+          const v = w.__DSH_BOOT__ && w.__DSH_BOOT__.release && w.__DSH_BOOT__.release.version
+          if (typeof v === 'string') {
+            const m = v.match(/^(\d+)\.(\d+)/)
+            if (m) feat = Number(m[1]) > 0 || Number(m[2]) >= 3
+          }
+        } catch {}
+      }
+      if (feat && w) { try { w.__dshPanelDockPanelFeature = true } catch {} }
+      return feat
+    }
+
     function measureAnchors() {
       if (typeof document === 'undefined') return null
       const box = (el) => el.getBoundingClientRect()
@@ -508,7 +541,8 @@ window.__ModuleLoader__.load({
           }
         }
       } catch {}
-      return { left, right, top, handleLeft, handleRight, railRight, areaRight, areaLeft, pageTop, tabsSeen, pageRight, aside }
+      const panelFeature = sessionPanelFeature(Boolean(aside))
+      return { left, right, top, handleLeft, handleRight, railRight, areaRight, areaLeft, pageTop, tabsSeen, pageRight, aside, panelFeature }
     }
 
     function sameAnchors(a, b) {
@@ -516,9 +550,17 @@ window.__ModuleLoader__.load({
       return a.left === b.left && a.right === b.right && a.top === b.top
         && a.handleLeft === b.handleLeft && a.handleRight === b.handleRight
         && a.railRight === b.railRight && a.areaRight === b.areaRight && a.areaLeft === b.areaLeft
+        && a.panelFeature === b.panelFeature
         && ((!a.aside && !b.aside)
           || (Boolean(a.aside) && Boolean(b.aside)
             && a.aside.left === b.aside.left && a.aside.right === b.aside.right && a.aside.bottom === b.aside.bottom))
+    }
+
+    // On a host that has the session panel, the band follows it: when the panel is gone
+    // (another view, panel switched off, overlay dismissed) the band hides too. Older
+    // hosts have no panel and keep showing the band.
+    function bandHiddenFor(anchors) {
+      return Boolean(anchors && anchors.panelFeature && !anchors.aside)
     }
 
     // When the band's horizontal span meets the host's session panel, start the band under
@@ -553,14 +595,16 @@ window.__ModuleLoader__.load({
 
     // The background the band should paint when sunk under the host panel: sampled from
     // the panel itself so it follows both themes (light #fff / dark host surface).
+    let sunkBgCache = ''
     function sunkPanelBackground() {
       try {
         const asideEl = document.querySelector('[data-session-panel]')
-        if (!asideEl) return null
-        const c = getComputedStyle(asideEl).backgroundColor
-        if (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') return c
+        if (asideEl) {
+          const c = getComputedStyle(asideEl).backgroundColor
+          if (c && c !== 'rgba(0, 0, 0, 0)' && c !== 'transparent') { sunkBgCache = c; return c }
+        }
       } catch {}
-      return null
+      return sunkBgCache || null
     }
 
     // What the cards want, gap included.
@@ -741,10 +785,11 @@ window.__ModuleLoader__.load({
       const top = planTop(plan, anchors)
       const sunk = top > baseTop
       const aligned = sunk ? alignUnderPanel(anchors && anchors.aside, required, window.innerWidth) : null
+      const bandHidden = bandHiddenFor(anchors)
 
       // Publish the decision so the sidebar stack can take the cards over.
       React.useEffect(() => { setFallback(plan.mode === 'fallback') })
-      React.useEffect(() => { try { stampTheme() } catch (e) {} }, [sunk, top])
+      React.useEffect(() => { try { stampTheme() } catch (e) {} }, [sunk, top, bandHidden])
 
       // A stack that fits stays a plain, non-clipping column, because a card may draw
       // outside its own box (its shadow). Scroll only when the cards exceed the column.
@@ -821,6 +866,7 @@ window.__ModuleLoader__.load({
       return h('div', {
         'data-panel-dock-strip': '',
         'data-panel-dock-sunk': sunk ? '' : undefined,
+        'data-panel-dock-hidden': bandHidden ? '' : undefined,
         'data-panel-dock-scrolls': scrolls ? '' : undefined,
         ref: stack,
         style,
@@ -1501,7 +1547,7 @@ window.__ModuleLoader__.load({
           const column = tabs && (tabs.parentElement || tabs)
           if (column) observer.observe(column)
         }
-        const timer = setInterval(schedule, 2500)
+        const timer = setInterval(schedule, 800)
         return () => {
           window.removeEventListener('resize', schedule)
           if (observer) observer.disconnect()
@@ -1517,9 +1563,10 @@ window.__ModuleLoader__.load({
       const top = planTop(plan, anchors)
       const sunk = top > baseTop
       const aligned = sunk ? alignUnderPanel(anchors && anchors.aside, required, window.innerWidth) : null
+      const bandHidden = bandHiddenFor(anchors)
       const inBand = plan.mode !== 'fallback' && right.length > 0
       React.useEffect(() => { setFallback(plan.mode === 'fallback') }, [plan.mode])
-      React.useEffect(() => { try { stampTheme() } catch (e) {} }, [sunk, top])
+      React.useEffect(() => { try { stampTheme() } catch (e) {} }, [sunk, top, bandHidden])
 
       // The wheel/click path must not wait for a React render: it re-applies the deck
       // straight from the last placement it knows about.
@@ -1647,6 +1694,7 @@ window.__ModuleLoader__.load({
           key: 'band',
           'data-panel-dock-strip': '',
           'data-panel-dock-sunk': sunk ? '' : undefined,
+          'data-panel-dock-hidden': bandHidden ? '' : undefined,
           'data-panel-dock-scrolls': scrolls ? '' : undefined,
           ref: band,
           style,
@@ -1868,8 +1916,17 @@ window.__ModuleLoader__.load({
       '[data-panel-dock-left] [data-panel-dock-frame][data-pd-dark]{background:#2e3135 !important}',
       '[data-panel-dock-strip] [data-panel-dock-frame][data-pd-dark]{background:#232528 !important}',
       // Sunk under the host session panel: paint the panel's own surface colour (sampled
-      // into --pd-card-bg by stampTheme) so the two read as one column.
-      '[data-panel-dock-strip][data-panel-dock-sunk] [data-panel-dock-frame]{background:var(--pd-card-bg) !important}',
+      // into --pd-card-bg by stampTheme) and copy its radius / borderless edge / shadow
+      // so the two read as one column; also the hide/reveal animation follows the panel.
+      '[data-panel-dock-strip]{',
+      'transition:opacity 160ms cubic-bezier(.4,0,.2,1),transform 160ms cubic-bezier(.4,0,.2,1);}',
+      '[data-panel-dock-strip][data-panel-dock-hidden]{',
+      'opacity:0;transform:translateX(8px);pointer-events:none;visibility:hidden;}',
+      '[data-panel-dock-strip][data-panel-dock-sunk] [data-panel-dock-frame]{',
+      'background:var(--pd-card-bg) !important;',
+      'border-radius:var(--dsw-radius-lg,16px) !important;',
+      'border:0 !important;',
+      'box-shadow:var(--dsw-elevation-panel,0 0 0 0.5px rgba(0,0,0,.16),0 3px 8px 0 rgba(0,0,0,.03),0 0 16px 0 rgba(0,0,0,.02)) !important;}',
       '[data-panel-dock-deck] > [data-panel-dock-cell][data-panel-dock-rear] button,',
       '[data-panel-dock-deck] > [data-panel-dock-cell][data-panel-dock-rear] a,',
       '[data-panel-dock-deck] > [data-panel-dock-cell][data-panel-dock-rear] input,',
@@ -1954,6 +2011,11 @@ window.__ModuleLoader__.load({
     ].join('')
     function apply(ctx) {
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-panel-dock: locale')
+      ctx.effect(() => {
+        try { stampTheme() } catch (e) {}
+        const timer = setInterval(() => { try { stampTheme() } catch (e) {} }, 2000)
+        return () => clearInterval(timer)
+      }, 'dsh-panel-dock: theme timer')
       // Dock-level affordance: every card in the band dims on hover without opting in.
       ctx.effect(() => {
         if (typeof document === 'undefined') return undefined

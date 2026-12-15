@@ -1198,6 +1198,19 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 实测（2026-12-12，重启后 CDP）：堆叠关 → 两卡 `static`、`y=0/146`、无重叠；堆叠开 → 容器 183、前卡 `y=0` 正立、后卡 `y=14`；再关完整还原；两种状态 `.loci-card-root` 均为 **1**。
 
 **1.0.45 同时收口 R6**：重跑 `pnpm install` 退出码 0，`EPERM` 未复现（`.modules.yaml` 直写探测 `write=OK`），判定为宿主占用文件句柄的瞬时锁。
+**1.0.50（同步隐藏延迟从 2.5s 降到 0.8s）**
+
+1.0.49 的 `bandHidden` 依赖定时 tick；关闭/重开会话面板后最长等 2.5s 才同步。把 TrayHost 的安全轮询从 2500ms 降到 800ms（与 RightHost 轮询一致），面板关闭/重开后条带在 ≤0.8s 内跟着隐藏/恢复。
+
+**1.0.49（下沉后与宿主会话面板完全看齐：外观 + 显示/隐藏 + 无闪烁）**
+
+1.0.48 只是同宽同底色，边框/圆角/阴影仍是 dock 自己的，且显示/隐藏不跟面板走，还有底色周期性闪烁。1.0.49：
+
+- **外观看齐**：下沉的 frame 采用宿主会话面板的 `border-radius: var(--dsw-radius-lg)`（实测 16px）、`border: 0`、`box-shadow: var(--dsw-elevation-panel)`，背景仍是采样面板的 `--pd-card-bg`（浅色 `rgb(255,255,255)`）。不沉时外观不变。
+- **显示/隐藏看齐**：`bandHiddenFor(anchors)`（`anchors.panelFeature && !anchors.aside`）。`sessionPanelFeature()` 从 `window.__DSH_BOOT__.release.version`（≥0.3）或首次见到 `[data-session-panel]` 锁存宿主是否具备会话面板特性（0.2.2 宿主上行为不变）。当会话面板不在 DOM（切到轨迹/看板/Codex 等视图，或面板被手动关闭）时，右带加 `data-panel-dock-hidden`：`opacity:0; transform:translateX(8px); visibility:hidden`，配合 `transition: opacity/transform 160ms cubic-bezier(.4,0,.2,1)` 与面板开关动画一致；面板回来即恢复。宽度对齐也只在 `sunk` 时启用。
+- **闪烁根因**：`themeTimer` 原先写在模块作用域，HMR 换掉模块后旧实例的定时器仍在跑，与新实例每 2 秒互相覆盖 `--pd-card-bg`（实测：白 ↔ `rgb(249,250,251)`，约 2s 一个周期）。修复：模块加载时在 `window.__dshPanelDockGen` 上取新代号（`GENERATION`），`stampTheme` 开头 `isCurrent()` 守卫让旧实例的定时器变成空操作；定时器移入 `apply()` 的 `ctx.effect`，卸载时 `clearInterval`；`sunkPanelBackground()` 缓存最近一次有效采样，避免瞬时取不到颜色时回退成旧底色。实测连续采样底色恒为 `rgb(255,255,255)`。
+- 测试 13/13；漂移守卫新增 `data-panel-dock-hidden`、`__dshPanelDockGen`、`dsw-elevation-panel`。
+
 **1.0.48（下沉后与宿主会话面板统一宽度与底色）**
 
 1.0.47 下沉后右带仍是自己的 280px 宽、浅灰底，与上方 360px 白底的「环境」面板是两列两色。1.0.48：
