@@ -136,6 +136,10 @@ test('bundle metadata names the companion cards and the fallback contract (disco
   assert.match(readme, /## Pairs with/);
   assert.match(readme, /Agent note/);
   assert.match(readme, /Fallback and discovery contract/);
+  assert.match(readme, /click the card's top-left logo to install/);
+  assert.match(readme, /close \(`×`\) button/);
+  assert.match(readme, /Closing the hint remembers the card plugin's own version string/);
+  assert.match(readme, /Updates \(native DSH path\)/);
   assert.match(readme, /dsh-panel-dock/);
 });
 

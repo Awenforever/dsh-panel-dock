@@ -44,13 +44,19 @@ fallback invisible when things are healthy and discoverable when they are not.
    identity-checked dispose). A replaced dock is a new `define`.
 3. **Fallback first, hint second.** The native fallback looks exactly as it did before the dock
    existed. When the dock is *absent* (not while it is present-but-not-yet-registered), the
-   fallback card carries one quiet row in its own locale — e.g. `Better with dsh-panel-dock →` /
-   `配合 dsh-panel-dock 停靠到右侧 →` — which opens a small dialog: what the dock adds (right-hand
-   column beside the conversation, remembered side, shared frame; nothing to configure), a primary
-   "Install dsh-panel-dock" button that installs the bundle `dsh-panel-dock` (npm) through the host
-   plugin manager only on click, the manual path (Settings → Plugins → install bundle →
-   `dsh-panel-dock`) and a link to this README. Nothing is installed silently. Row and dialog
-   vanish with the fallback once the dock holds the card.
+   fallback card carries one quiet row in its own locale — e.g. `Better with dsh-panel-dock — or
+   click the card's top-left logo to install →` / `配合 dsh-panel-dock 停靠到右侧，或点击卡片内左上角
+   logo 安装 →` — with a close (`×`) button at the row's right end. Clicking the row (or the
+   card's top-left logo while the dock is absent) opens a small dialog: what the dock adds
+   (right-hand column beside the conversation, remembered side, shared frame; nothing to
+   configure), a primary "Install dsh-panel-dock" button that installs the bundle
+   `dsh-panel-dock` (npm) through the host plugin manager only on click, the manual path
+   (Settings → Plugins → install bundle → `dsh-panel-dock`) and a link to this README. Nothing is
+   installed silently. Closing the hint remembers the card plugin's own version string; that
+   version never shows the hint again. When the card plugin is a different version — a new
+   release installed or updated — the hint may show again once. The logo action must open the
+   same dialog when the dock is absent (the row's promise must be true). Row, dialog and logo
+   action vanish with the fallback once the dock holds the card.
 4. **Metadata, so people and agents find it.**
    - `locale/en.json` + `locale/zh.json` (`meta.title`, `meta.description`): the description names
      `dsh-panel-dock` in one sentence ("Pairs with dsh-panel-dock to dock it beside the
@@ -282,6 +288,13 @@ through the host plugin manager; the bundle ships its own patch:
 The client half hot-loads through `dsh-client-hmr`, so no page refresh is needed. Bump the version
 for every build you install: `pnpm` treats an unchanged version as already up to date and keeps the
 old copy.
+
+**Updates (native DSH path).** The dock ships no UI, and needs none to be updated: installed as a
+registry bundle (`dsh-panel-dock` in the profile's dependencies, not a `link:`/`file:`/git spec),
+DSH's Plugins page checks every installed registry bundle on Refresh and offers the newer
+compatible versions on the bundle's page with an Update action (the host plugin manager's
+`updateBundle`). Keep the dependency a registry spec for this to work; a local build/test profile
+installed from a tarball has to be replaced through that path as usual.
 
 ## Status
 
