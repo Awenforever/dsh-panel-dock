@@ -71,7 +71,59 @@ fallback invisible when things are healthy and discoverable when they are not.
 
 It is a slot negotiation layer, not a feature the user operates. It registers no navigation entry,
 no button, no dialog and no keyboard shortcut — every affordance on screen belongs to the cards.
-There is no dock UI to open, close, widen or collapse.
+There is no dock window to open, close, widen or collapse. The one surface the dock owns is its
+settings page (**Settings → Panel dock**, reached from the account menu → Settings), which holds
+the A/B style switch described below. In B style the host also renders one dock-owned section
+("Plugin panels") inside its own session panel; that section exists only while at least one
+right-side card does.
+
+## Dock styles
+
+The dock has two styles for **right-side** cards; left-side cards and each card's `left`/`right`
+preference are orthogonal to the style and keep working unchanged in both.
+
+| Style | Where right-side cards render | Notes |
+|---|---|---|
+| **A — right band** (default) | the floating band beside the conversation (`shell.overlay`), sinking under the host session panel when one exists | all behaviour shipped through 1.0.x |
+| **B — session panel section** | one draggable, foldable section inside the host's own session panel (`conversation.session.panel.section`, DSH 0.3.0+) | the host owns title, fold arrow, drag reorder and scrolling; right-side cards become a plain vertical list in it |
+
+Switch in **Settings → Panel dock** (the sidebar account menu → Settings → 面板停靠). The choice
+applies immediately, is remembered in `localStorage["dsh.panel-dock.style.v1"]` (`"a"` or `"b"`),
+and survives a reload. API for programmatic/plugin use:
+
+```js
+dock.style()            // 'a' | 'b' — the style actually in effect
+dock.styleSupported()   // true when the host exposes the session-panel section slot
+dock.setStyle('b')      // persist a preference; returns the effective style
+dock.toggleStyle()      // flip A <-> B
+dock.subscribe(fn)      // fires on style changes too
+```
+
+- **Moving cards does not remount them.** The dock renders each card into a `[data-panel-dock-cell]`
+  portal container and moves that container between the left stack, the right band and the panel
+  section. Card state, fetches and scroll position survive an A ↔ B switch. The same holds when
+  the host hides the session panel: the section unmounts, the cell nodes go with it (still mounted
+  in React, not visible), and are re-attached to the fresh section when the panel returns.
+- **Only `right` cards go to B.** `getSide()`/`panel(id).side` still report the stored preference;
+  `panel(id).effective` reports `'right'` while B is in effect (the section is a real root for
+  those cards, so the band's narrow-window fallback does not reclassify them as left). Cards that
+  ask for `left` stay in the sidebar stack and are not duplicated.
+- **The host session panel's visibility rules apply to B.** Closing the session panel hides its
+  sections, including this one; folding the section hides only its body. Cards never leak back
+  into the band or the left stack while B is active.
+- **Width.** The section body is the host's panel width minus its paddings (about 264–344px
+  depending on the host panel's own width). Cards see that width through their own ResizeObserver
+  and use their compact layouts; `minWidth` is a band constraint and is not applied to section
+  cards. B has no deck/stacked mode (that affordance belongs to the band); entering B clears any
+  deck inline styles from the cells.
+- **Compatibility.** B is offered only when the host declares `conversation.session.panel.section`
+  and is a session-panel build (DSH 0.3+). On older hosts (0.2.x) the settings option is disabled,
+  `style()` reports `'a'`, and a stored `'b'` preference is kept but ignored without breaking A.
+  Card plugins need no changes: `define`, `has`, `getSide`, `setSide`, `toggleSide`, `panel(s)`,
+  `CardShell` and the `dsh-panel-dock-ready/gone` events are unchanged.
+- **Order.** The section is registered with `order: 50`, after the built-in Environment section
+  and before change requests / activity sections; the host remembers the reader's own section
+  order once dragged.
 
 ## API
 
@@ -95,11 +147,15 @@ existing id replaces the earlier definition. It returns a `dispose()` that unreg
 
 | call | returns |
 |---|---|
-| `dock.panels()` | `[{ id, title, order, side, effective, minWidth, version, frame }]` in stacking order |
-| `dock.getSide(id)` | `'left' \| 'right'` |
+| `dock.panels()` | `[{ id, title, order, side, effective, style, minWidth, version, frame }]` in stacking order |
+| `dock.getSide(id)` | `'left' \| 'right'` (the stored preference; in B a right card still reports `'right'`) |
 | `dock.setSide(id, side)` | the side that was stored |
 | `dock.toggleSide(id)` | the new side |
-| `dock.subscribe(listener)` | `unsubscribe()`; fires on every registration and side change |
+| `dock.style()` | `'a'` (right band) \| `'b'` (session-panel section) — the effective style |
+| `dock.styleSupported()` | `true` when this host exposes the session-panel section slot (B available) |
+| `dock.setStyle('a' \| 'b')` | persists the preference and returns the effective style |
+| `dock.toggleStyle()` | flips the preference and returns the effective style |
+| `dock.subscribe(listener)` | `unsubscribe()`; fires on every registration, side change and style change |
 | `dock.version` | the dock's version string |
 
 ## Where a panel lives

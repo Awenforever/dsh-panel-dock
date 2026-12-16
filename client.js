@@ -17,9 +17,12 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.0.62'
+    const VERSION = '1.1.0'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
+    // Dock style (A = side band, B = a section inside the host session panel). Stored beside
+    // the side preferences but under its own key, so a 1.0.x reader of STORE_KEY never trips.
+    const STYLE_KEY = 'dsh.panel-dock.style.v1'
     const GAP = 6
     const STACK_GAP = GAP
     // Cards own their shadow, and a scroll container clips at its padding box. So the
@@ -74,10 +77,22 @@ window.__ModuleLoader__.load({
 
     const zh = { bandUnavailable: '此页无对话区',
       empty: '暂无面板', toLeft: '移到左侧', toRight: '移到右侧', cardCrashed: '渲染失败（已隔离）',
+      sectionTitle: '插件面板', settingsTitle: '面板停靠',
+      settingsIntro: '选择卡片的停靠风格。切换立即生效并被记住；每张卡片的左右偏好不受影响。',
+      modeA: '右侧带 · A', modeADesc: '卡片浮在对话右侧的窄带里；有宿主会话面板时自动沉到面板下方。左侧卡片不变。',
+      modeB: '会话面板分栏 · B', modeBDesc: '右侧卡片作为一个分栏放进宿主的会话面板里；面板关闭时它们随面板隐藏。左侧卡片不变。',
+      modeBUnsupported: '当前宿主没有会话面板，B 不可用。', currentMode: '当前生效：{mode}',
+      toBand: '切回右侧带（A）',
     }
     const en = { bandUnavailable: 'No conversation on this page',
       empty: 'No panels yet', toLeft: 'Move to the left panel', toRight: 'Move to the right panel',
       cardCrashed: 'failed to render (isolated)',
+      sectionTitle: 'Plugin panels', settingsTitle: 'Panel dock',
+      settingsIntro: 'Choose where docked cards live. The switch applies immediately and is remembered; each card keeps its left/right preference.',
+      modeA: 'Right band · A', modeADesc: 'Cards sit in a narrow column to the right of the conversation; they sink under the host session panel when there is one. Left-side cards are unchanged.',
+      modeB: 'Session panel section · B', modeBDesc: 'Right-side cards become one section inside the host session panel; they hide with the panel when it is closed. Left-side cards are unchanged.',
+      modeBUnsupported: 'This host has no session panel, so B is unavailable.', currentMode: 'In effect: {mode}',
+      toBand: 'Switch back to right band (A)',
     }
     let T = (key) => key
 
@@ -160,6 +175,34 @@ window.__ModuleLoader__.load({
       const panel = registry.get(id)
       const current = sideOf(id, panel ? panel.side : 'left')
       return setSide(id, current === 'right' ? 'left' : 'right')
+    }
+
+    // ---- style preference: where RIGHT-side cards live ---------------------------------
+    // 'a' = the side band beside the conversation (shipped behaviour); 'b' = one section
+    // inside the host's own session panel (the `conversation.session.panel.section` list).
+    // Left-side cards and the per-card side preference are orthogonal to the style.
+    function readStylePreference() {
+      try { return window.localStorage.getItem(STYLE_KEY) === 'b' ? 'b' : 'a' } catch { return 'a' }
+    }
+    // B is only offered when the host declares the session-panel section slot (proved by
+    // ctx.slots.inject calling back -> tray.sectionReady) AND the host is a session-panel
+    // build. A stored 'b' on any other host degrades to A without losing the preference.
+    function styleAvailable() {
+      try {
+        return typeof window !== 'undefined' && tray.sectionReady === true && window.__dshPanelDockPanelFeature === true
+      } catch { return false }
+    }
+    function effectiveStyle() {
+      return readStylePreference() === 'b' && styleAvailable() ? 'b' : 'a'
+    }
+    function setStyle(next) {
+      const pref = next === 'b' ? 'b' : 'a'
+      try { window.localStorage.setItem(STYLE_KEY, pref) } catch {}
+      emit()
+      return effectiveStyle()
+    }
+    function toggleStyle() {
+      return setStyle(effectiveStyle() === 'b' ? 'a' : 'b')
     }
 
     function define(definition) {
@@ -323,7 +366,7 @@ window.__ModuleLoader__.load({
       let sunkBg = null
       for (let i = 0; i < frames.length; i++) {
         const frame = frames[i]
-        const inLeft = Boolean(frame.closest('[data-panel-dock-left]'))
+        const inLeft = Boolean(frame.closest('[data-panel-dock-left]') || frame.closest('[data-panel-dock-b]'))
         const sunk = Boolean(frame.closest('[data-panel-dock-strip][data-panel-dock-sunk]'))
           || (ANCHOR_OK && Boolean(frame.closest('[data-panel-dock-strip]')) && hostPanelOn())
         if (sunk) {
@@ -1007,7 +1050,7 @@ window.__ModuleLoader__.load({
     // in the DOM (appendChild / insertBefore) instead of being recreated. React keeps the
     // subtree mounted across a DOM move -- measured on a live card: content and data stay,
     // loading never flips back on.
-    const tray = { cells: new Map(), leftSlot: null, leftStack: null, poke: null, portal: null }
+    const tray = { cells: new Map(), leftSlot: null, leftStack: null, poke: null, portal: null, sectionReady: false, bSlot: null }
 
     // A client hot-reload replaces this module but NOT its DOM: the previous instance's stack,
     // band and cells stay in the page, invisible to the new tray. What the user sees then is
@@ -1316,6 +1359,35 @@ window.__ModuleLoader__.load({
       container.__pdDeckSeen = seen
     }
 
+    // Undo every inline style the deck pass wrote to one card cell. Leaving the deck (or moving
+    // a card into the panel section) must clear all of them: a partial reset left cards
+    // absolutely positioned at the same origin (the old "all overlapping after undeck" report).
+    function resetDeckCell(el) {
+      if (!el) return
+      el.style.position = ''
+      el.style.left = ''
+      el.style.right = ''
+      el.style.top = ''
+      el.style.bottom = ''
+      el.style.width = ''
+      el.style.height = ''
+      el.style.minWidth = ''
+      el.style.maxWidth = ''
+      el.style.flex = '0 0 auto'
+      el.style.transform = ''
+      el.style.zIndex = ''
+      el.style.clipPath = ''
+      el.style.opacity = '1'
+      el.style.transition = ''
+      el.style.transformOrigin = ''
+      el.style.pointerEvents = 'auto'
+      el.removeAttribute('data-panel-dock-rear')
+      const frame = el.firstElementChild
+      if (frame && frame.hasAttribute && frame.hasAttribute('data-panel-dock-frame')) {
+        frame.style.boxShadow = FRAME_STYLE.boxShadow
+      }
+    }
+
     function syncDeck(container, ids, active) {
       if (!container) return
       wireDeckInput(container)
@@ -1340,37 +1412,8 @@ window.__ModuleLoader__.load({
         container.style.overflowY = ''
         container.style.flex = ''
         container.style.minHeight = ''
-        // Leaving the deck must undo EVERY inline style the deck pass writes. A partial reset
-        // left cards absolutely positioned at the same origin (all overlapping, some shrunk to
-        // their own min width) -- reported as "取消堆叠后都变成什么鬼样子".
-        for (const id of ids) {
-          const el = tray.cells.get(id)
-          if (!el) continue
-          el.style.position = ''
-          el.style.left = ''
-          el.style.right = ''
-          el.style.top = ''
-          el.style.bottom = ''
-          el.style.width = ''
-          el.style.height = ''
-          el.style.minWidth = ''
-          el.style.maxWidth = ''
-          el.style.flex = '0 0 auto'
-          el.style.transform = ''
-          el.style.zIndex = ''
-          el.style.clipPath = ''
-          el.style.opacity = '1'
-          el.style.transition = ''
-          el.style.transformOrigin = ''
-          el.style.pointerEvents = 'auto'
-          el.removeAttribute('data-panel-dock-rear')
-          const frame = el.firstElementChild
-          if (frame && frame.hasAttribute && frame.hasAttribute('data-panel-dock-frame')) {
-            frame.style.boxShadow = FRAME_STYLE.boxShadow
-          }
-          // (fill is per side, via CSS: sidebar #fff on a #f9fafb column, band #f9fafb on
-          // a #fff page -- the operator's contrast-by-inversion, not a border)
-        }
+        // Leaving the deck must undo EVERY inline style the deck pass writes (see resetDeckCell).
+        for (const id of ids) resetDeckCell(tray.cells.get(id))
         return
       }
       const wechat = container.hasAttribute('data-panel-dock-strip')
@@ -1648,6 +1691,8 @@ window.__ModuleLoader__.load({
 
       const right = all.filter((panel) => sideOf(panel.id, panel.side) === 'right')
       const needsBand = right.length > 0
+      // Style is read on every render (setStyle emits -> useRegistry re-renders).
+      const panelMode = effectiveStyle() === 'b'
 
       React.useEffect(() => {
         // Nothing lives on the right: the anchors are irrelevant, and measuring them is a
@@ -1701,8 +1746,10 @@ window.__ModuleLoader__.load({
       const sunk = top > baseTop
       const aligned = sunk ? alignUnderPanel(anchors && anchors.aside, required, window.innerWidth) : null
       const bandHidden = bandHiddenFor(anchors)
-      const inBand = plan.mode !== 'fallback' && right.length > 0
-      React.useEffect(() => { setFallback(plan.mode === 'fallback') }, [plan.mode])
+      // In B the band is not rendered at all: right-side cards are placed into the panel
+      // section's stack (tray.bSlot) by the placement effect below.
+      const inBand = !panelMode && plan.mode !== 'fallback' && right.length > 0
+      React.useEffect(() => { setFallback(!panelMode && plan.mode === 'fallback') }, [plan.mode, panelMode])
       React.useEffect(() => { try { stampTheme() } catch (e) {} }, [sunk, top, bandHidden])
 
       // The wheel/click path must not wait for a React render: it re-applies the deck
@@ -1724,7 +1771,10 @@ window.__ModuleLoader__.load({
         const wantRight = []
         for (const panel of all) {
           const side = sideOf(panel.id, panel.side)
-          if (side === 'right' && inBand) wantRight.push(panel.id)
+          // In B a right-side card stays "right" even while the host panel is closed (its
+          // cell simply keeps living in the detached old stack); it never leaks into the
+          // sidebar stack because the panel happened to be hidden.
+          if (side === 'right' && (panelMode || inBand)) wantRight.push(panel.id)
           else wantLeft.push(panel.id)
         }
         if (wantLeft.length && tray.leftSlot) {
@@ -1746,11 +1796,26 @@ window.__ModuleLoader__.load({
             if (at !== el) bandEl.insertBefore(el, at || deckBarOf(bandEl) || null)
           })
         }
+        // B: right-side cards live in the stack that the panel section rendered. While the
+        // panel is closed tray.bSlot is null and the cells stay where they are (detached
+        // with the old stack) -- mounted, so card state and data survive the panel toggle.
+        const bEl = panelMode ? tray.bSlot : null
+        if (bEl) {
+          wantRight.forEach((id, index) => {
+            const el = cellOf(id)
+            const at = cellAt(bEl, index)
+            if (at !== el) bEl.insertBefore(el, at || deckBarOf(bEl) || null)
+          })
+        }
         // Deck last: it needs the cells already in their containers to measure the front
-        // card and to compute the strips.
+        // card and to compute the strips. The panel section keeps the plain list (the deck's
+        // edge-swipe belongs to the band), so it is never handed to syncDeck: that would
+        // inject a deck bar and wheel handlers into the host's section. Instead reset any
+        // deck inline styles a cell carried over from the band/left stack before it moved.
         lastPlacement.current = { left: wantLeft, right: wantRight, inBand }
         if (tray.leftStack) syncDeck(tray.leftStack, wantLeft, true)
         if (bandEl) syncDeck(bandEl, wantRight, inBand)
+        if (panelMode) for (const id of wantRight) resetDeckCell(tray.cells.get(id))
         if (wantLeft.length && !deckOn()) syncLeftStackScroll()
       })
 
@@ -2012,6 +2077,80 @@ window.__ModuleLoader__.load({
       return revisions.get(id) || 0
     }
 
+    // ---- B: the dock's one section inside the host session panel ----------------------
+    // The host owns the chrome (title, fold arrow, drag grip, scrolling) and mounts this
+    // component only while the panel is visible. It renders an empty stack; TrayHost's
+    // placement effect moves the right-side cards' cell containers into it -- the very same
+    // containers the band and the left stack use, so switching A <-> B moves DOM nodes
+    // without remounting a card (state, fetch timers and scroll positions stay).
+    function DockSection() {
+      useRegistry()
+      const ref = React.useRef(null)
+      React.useEffect(() => {
+        const node = ref.current
+        if (!node) return undefined
+        tray.bSlot = node
+        if (tray.poke) tray.poke()
+        return () => {
+          if (tray.bSlot === node) tray.bSlot = null
+          if (tray.poke) tray.poke()
+        }
+      })
+      if (effectiveStyle() !== 'b') return null
+      if (!panels().some((panel) => sideOf(panel.id, panel.side) === 'right')) return null
+      return h('div', { 'data-panel-dock-b': '', ref })
+    }
+
+    // Settings page (settings.section list): the one surface that owns the style switch.
+    // The dock stays out of the conversation chrome; this page is linked from Settings and
+    // from the dock's bundle row in Plugins.
+    function DockSettings() {
+      useRegistry()
+      const pref = readStylePreference()
+      const current = effectiveStyle()
+      const avail = styleAvailable()
+      const option = (value, title, desc, disabled) => {
+        const active = current === value && !disabled
+        return h('button', {
+          key: value,
+          type: 'button',
+          role: 'radio',
+          'aria-checked': active,
+          'data-panel-dock-style-option': value,
+          disabled,
+          onClick: () => { setStyle(value) },
+          style: {
+            display: 'flex', alignItems: 'flex-start', gap: 10, width: '100%', textAlign: 'left',
+            padding: '10px 12px', borderRadius: 10, font: 'inherit', cursor: disabled ? 'not-allowed' : 'pointer',
+            color: 'var(--dsw-alias-label-primary, inherit)',
+            border: '1px solid ' + (active ? 'var(--dsw-alias-brand-primary, #2563eb)' : 'var(--dsw-alias-border-l1, rgba(0,0,0,.12))'),
+            background: active ? 'color-mix(in srgb, var(--dsw-alias-brand-primary, #2563eb) 7%, transparent)' : 'transparent',
+            opacity: disabled ? 0.5 : 1,
+          },
+        },
+        h('span', {
+          'aria-hidden': true,
+          style: {
+            flex: '0 0 auto', width: 14, height: 14, marginTop: 2, borderRadius: '50%', boxSizing: 'border-box',
+            border: '1.5px solid ' + (active ? 'var(--dsw-alias-brand-primary, #2563eb)' : 'var(--dsw-alias-label-tertiary, rgba(0,0,0,.35))'),
+            background: active ? 'var(--dsw-alias-brand-primary, #2563eb)' : 'transparent',
+            boxShadow: active ? 'inset 0 0 0 2.5px var(--dsw-alias-bg-layer-1, #fff)' : 'none',
+          },
+        }),
+        h('span', { style: { display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 } },
+          h('span', { style: { fontSize: 13, fontWeight: 600, lineHeight: '18px' } }, title),
+          h('span', { style: { fontSize: 12, lineHeight: 1.45, color: 'var(--dsw-alias-label-secondary, rgba(0,0,0,.6))' } }, desc),
+        ))
+      }
+      return h('div', { 'data-panel-dock-settings': '', style: { display: 'flex', flexDirection: 'column', gap: 10, padding: '4px 0', maxWidth: 560 } },
+        h('div', { style: { fontSize: 12, lineHeight: 1.5, color: 'var(--dsw-alias-label-secondary, rgba(0,0,0,.6))' } }, T('settingsIntro')),
+        option('a', T('modeA'), T('modeADesc'), false),
+        option('b', T('modeB'), avail ? T('modeBDesc') : T('modeBUnsupported'), !avail),
+        h('div', { 'data-panel-dock-style-current': current, style: { fontSize: 11.5, lineHeight: 1.4, color: 'var(--dsw-alias-label-tertiary, rgba(0,0,0,.45))' } },
+          T('currentMode').replace('{mode}', current === 'b' ? T('modeB') : T('modeA'))),
+      )
+    }
+
     // A sealed slot entry renders nothing instead of throwing into the host.
     function seal(Component, name, Alt) {
       return function SealedSlot() {
@@ -2022,7 +2161,11 @@ window.__ModuleLoader__.load({
     function effectiveSide(id) {
       const panel = registry.get(id)
       const preferred = sideOf(id, panel ? panel.side : 'left')
-      return preferred === 'right' && placement.fallback ? 'left' : preferred
+      if (preferred !== 'right') return preferred
+      // The panel section is a real right-hand home: the band's "no room" fallback must not
+      // pretend these cards landed on the left while B is in effect.
+      if (effectiveStyle() === 'b') return 'right'
+      return placement.fallback ? 'left' : preferred
     }
 
     // The band floats over the transcript, so a card that swallows the pointer is
@@ -2215,6 +2358,16 @@ window.__ModuleLoader__.load({
       '[data-panel-dock-strip] [data-panel-dock-cell]{transition:none}',
       '[data-panel-dock-deck]{transition:none}',
       '[data-panel-dock-deck] > [data-panel-dock-cell]{transition:none}}',
+      // ---- B: the right-side cards as one section inside the host session panel ----
+      // The host supplies the <section> chrome (title, fold, drag order, scrolling); this
+      // is only the stack inside its body. Frames keep the shared card look (white / dark
+      // surface stamped into --pd-card-bg, 1px border, radius, shadow) so they read as the
+      // same cards as in the left stack, on the panel's own surface.
+      '[data-panel-dock-b]{display:flex;flex-direction:column;gap:6px;min-width:0;width:100%;box-sizing:border-box;}',
+      '[data-panel-dock-b]:empty{display:none;}',
+      '[data-panel-dock-b] [data-panel-dock-cell]{flex:0 0 auto;min-width:0;width:100%;}',
+      '[data-panel-dock-b] [data-panel-dock-frame]{transition:background-color 140ms ease,box-shadow 140ms ease,border-color 140ms ease;}',
+      '[data-panel-dock-b] [data-panel-dock-frame][data-pd-dark]{background:#2e3135 !important}',
     ].join('')
     function apply(ctx) {
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-panel-dock: locale')
@@ -2246,6 +2399,27 @@ window.__ModuleLoader__.load({
       ctx.slots.inject('shell.overlay', () => ctx.slots.register({
         name: 'shell.overlay', id: 'panel-dock-right', order: 40, locale: NS,
       }, rightHost))
+      // B: our one section in the host's session panel (DSH 0.3+). `inject` only calls back
+      // where the slot exists; that callback is also the proof styleAvailable() asks for.
+      // order 50: after the built-in Environment (0), before change requests / subagents (>=100).
+      // Both slots are optional host surfaces (0.2.x has neither): a failed lookup/registration
+      // must never abort the dock plugin itself, which still owns the A hosts on those builds.
+      try {
+        ctx.slots.inject('conversation.session.panel.section', () => {
+          const disposeSection = ctx.slots.register({
+            name: 'conversation.session.panel.section', id: 'panel-dock', order: 50, label: () => T('sectionTitle'), locale: NS,
+          }, DockSection)
+          // Only a successful registration proves the host exposes the section slot; this
+          // callback is also what styleAvailable() asks for.
+          tray.sectionReady = true
+          return disposeSection
+        })
+      } catch (e) { tray.sectionReady = false }
+      try {
+        ctx.slots.inject('settings.section', () => ctx.slots.register({
+          name: 'settings.section', id: 'panel-dock', order: 45, label: () => T('settingsTitle'), locale: NS,
+        }, DockSettings))
+      } catch (e) {}
       const api = {
           version: VERSION,
           define,
@@ -2255,13 +2429,19 @@ window.__ModuleLoader__.load({
           has: (id) => registry.has(id),
           panel: (id) => {
             const p = registry.get(id)
-            return p ? { id: p.id, title: p.title, order: p.order, side: sideOf(p.id, p.side), effective: effectiveSide(p.id), minWidth: p.minWidth, version: p.version, frame: frameEnabled(p) } : null
+            return p ? { id: p.id, title: p.title, order: p.order, side: sideOf(p.id, p.side), effective: effectiveSide(p.id), style: effectiveStyle(), minWidth: p.minWidth, version: p.version, frame: frameEnabled(p) } : null
           },
-          panels: () => panels().map((p) => ({ id: p.id, title: p.title, order: p.order, side: sideOf(p.id, p.side), effective: effectiveSide(p.id), minWidth: p.minWidth, version: p.version, frame: frameEnabled(p) })),
+          panels: () => panels().map((p) => ({ id: p.id, title: p.title, order: p.order, side: sideOf(p.id, p.side), effective: effectiveSide(p.id), style: effectiveStyle(), minWidth: p.minWidth, version: p.version, frame: frameEnabled(p) })),
           CardShell,
           getSide: (id) => sideOf(id, registry.has(id) ? registry.get(id).side : 'left'),
           setSide,
           toggleSide,
+          // Style API (1.1.0): A = side band, B = session-panel section. style() reports the
+          // style actually in effect; setStyle persists the preference and returns the result.
+          style: () => effectiveStyle(),
+          styleSupported: () => styleAvailable(),
+          setStyle,
+          toggleStyle,
           subscribe,
         }
       ctx.effect(() => {

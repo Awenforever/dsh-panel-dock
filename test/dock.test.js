@@ -190,4 +190,35 @@ test('constants in client.js match this model (drift guard)', () => {
   assert.match(src, /data-rightbar-col/);
   assert.match(src, /zIndex: portalHost \? 'auto' : 10000/);
   assert.match(src, /const STICKY_PLAN_MS = 2500/);
-})
+});
+
+test('style B: dock cards as a host session-panel section, with an A/B switch (1.1.0 guard)', () => {
+  const src = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  // The one section B registers into the host's session panel list slot.
+  assert.match(src, /conversation\.session\.panel\.section/);
+  assert.match(src, /id: 'panel-dock', order: 50, label: \(\) => T\('sectionTitle'\)/);
+  assert.match(src, /'data-panel-dock-b'/);
+  assert.match(src, /tray\.bSlot/);
+  // Style preference lives under its own key, never inside the sides payload older readers parse.
+  assert.match(src, /const STYLE_KEY = 'dsh\.panel-dock\.style\.v1'/);
+  assert.match(src, /localStorage\.setItem\(STYLE_KEY, pref\)/);
+  // API: style(), styleSupported(), setStyle(), toggleStyle() and effective in panel().
+  assert.match(src, /style: \(\) => effectiveStyle\(\)/);
+  assert.match(src, /styleSupported: \(\) => styleAvailable\(\)/);
+  assert.match(src, /setStyle,\n?\s*toggleStyle,/);
+  assert.match(src, /effectiveStyle\(\) === 'b'\) return 'right'/);
+  // The settings page is the switch's UI; inject is what proves B is supported on this host.
+  assert.match(src, /name: 'settings\.section', id: 'panel-dock', order: 45/);
+  assert.match(src, /data-panel-dock-style-option/);
+  assert.match(src, /tray\.sectionReady = true/);
+  // B must never fake the band: the band is not rendered in panel mode, the section is.
+  assert.match(src, /const inBand = !panelMode && plan\.mode !== 'fallback' && right\.length > 0/);
+  assert.match(src, /if \(panelMode\) for \(const id of wantRight\) resetDeckCell\(tray\.cells\.get\(id\)\)/);
+  assert.match(src, /function resetDeckCell\(el\)/);
+  assert.doesNotMatch(src, /syncDeck\(bEl/);
+  // README documents both styles for card authors and users.
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  assert.match(readme, /## Dock styles/);
+  const handoff = readFileSync(new URL('../HANDOFF.md', import.meta.url), 'utf8');
+  assert.match(handoff, /1\.1\.0/);
+});
