@@ -216,6 +216,15 @@ test('style B: dock cards as a host session-panel section, with an A/B switch (1
   assert.match(src, /if \(panelMode\) for \(const id of wantRight\) resetDeckCell\(tray\.cells\.get\(id\)\)/);
   assert.match(src, /function resetDeckCell\(el\)/);
   assert.doesNotMatch(src, /syncDeck\(bEl/);
+  // 1.1.1: the quick style-switch chip under the lowest right-side card.
+  assert.match(src, /data-panel-dock-style-toggle/);
+  assert.match(src, /function ensureStyleToggle\(container, direction\)/);
+  assert.match(src, /ensureStyleToggle\(bandEl, 'up'\)/);
+  assert.match(src, /ensureStyleToggle\(bEl, 'down'\)/);
+  assert.match(src, /btnToPanel: '收进会话面板', btnToBand: '放回右侧带'/);
+  assert.match(src, /btnToPanel: 'Move into the session panel', btnToBand: 'Move back to the right band'/);
+  assert.match(src, /\[data-panel-dock-strip\]\[data-panel-dock-deck\] > \[data-panel-dock-style-toggle\]\{display:none\}/);
+  assert.match(src, /styleToggleOf\(bandEl\) \|\| deckBarOf\(bandEl\)/);
   // README documents both styles for card authors and users.
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
   assert.match(readme, /## Dock styles/);

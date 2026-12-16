@@ -70,12 +70,13 @@ fallback invisible when things are healthy and discoverable when they are not.
 ## What it is not
 
 It is a slot negotiation layer, not a feature the user operates. It registers no navigation entry,
-no button, no dialog and no keyboard shortcut — every affordance on screen belongs to the cards.
-There is no dock window to open, close, widen or collapse. The one surface the dock owns is its
-settings page (**Settings → Panel dock**, reached from the account menu → Settings), which holds
-the A/B style switch described below. In B style the host also renders one dock-owned section
-("Plugin panels") inside its own session panel; that section exists only while at least one
-right-side card does.
+no dialog and no keyboard shortcut — nearly every affordance on screen belongs to the cards.
+There is no dock window to open, close, widen or collapse. The dock owns exactly two small
+controls for its own style: a compact arrow chip hanging on the bottom edge of the lowest
+right-side card (see "Quick switch on the card stack" below) and its settings page
+(**Settings → Panel dock**, reached from the account menu → Settings). In B style the host also
+renders one dock-owned section ("Plugin panels") inside its own session panel; that section exists
+only while at least one right-side card does.
 
 ## Dock styles
 
@@ -98,6 +99,24 @@ dock.setStyle('b')      // persist a preference; returns the effective style
 dock.toggleStyle()      // flip A <-> B
 dock.subscribe(fn)      // fires on style changes too
 ```
+
+### Quick switch on the card stack
+
+A small dock-owned arrow chip hangs on the bottom edge of the **lowest right-side card**:
+
+- In **A** it points **up** (`data-panel-dock-style-toggle="up"`, title `收进会话面板` /
+  "Move into the session panel"). Click: the right-side cards move up into the session panel and
+  the style becomes B.
+- In **B** the same chip sits under the last card inside the section and flips **down**
+  (`data-panel-dock-style-toggle="down"`, title `放回右侧带` / "Move back to the right band").
+  Click: the right-side cards come back out to the right band and the style becomes A.
+- It is a native `<button>` with an SVG chevron, works with keyboard Enter/Space, and only exists
+  while `styleSupported()` is true (never on hosts without the session-panel section). Left-side
+  cards get no chip because the style does not govern them.
+- The chip is added imperatively to the same flex column as the cell containers, so moving cards
+  between A and B still never remounts them. The settings page remains the alternate path
+  (including when a band is in deck/stacked mode, where the chip is hidden because the collapsed
+  deck has no lowest-card row, or when every card is on the left).
 
 - **Moving cards does not remount them.** The dock renders each card into a `[data-panel-dock-cell]`
   portal container and moves that container between the left stack, the right band and the panel

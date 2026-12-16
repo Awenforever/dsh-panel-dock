@@ -1198,6 +1198,14 @@ CPU 采样（running 态 10 秒，10469ms）：`(program)` 8307ms = **79.3%**（
 实测（2026-12-12，重启后 CDP）：堆叠关 → 两卡 `static`、`y=0/146`、无重叠；堆叠开 → 容器 183、前卡 `y=0` 正立、后卡 `y=14`；再关完整还原；两种状态 `.loci-card-root` 均为 **1**。
 
 **1.0.45 同时收口 R6**：重跑 `pnpm install` 退出码 0，`EPERM` 未复现（`.modules.yaml` 直写探测 `write=OK`），判定为宿主占用文件句柄的瞬时锁。
+**1.1.1（右侧卡片组底部箭头按钮：一键 A↔B）**
+
+用户 2026-12-17 04:19 提议：最下面的卡片底部放一个向上箭头按钮，点一下把卡片收进会话面板（「环境」所在的面板/B），按钮翻转为向下箭头，再点一下又出来（A）。
+
+- 实现：**dock 自有的 imperative `<button data-panel-dock-style-toggle="up|down">`**（SVG chevron，title/aria 走 locale `btnToPanel`/`btnToBand`）。TrayHost placement effect 在每次布局后调用 `ensureStyleToggle(container, dir)`：A 的 `[data-panel-dock-strip]` 里末尾 `dir='up'`（点击 `toggleStyle()` → B）；B 的 `[data-panel-dock-b]` 里末尾 `dir='down'`（点击 → A）。按钮与 cell 同一 flex column，借助 gap 6 + `margin-top:-11px` 半挂/贴在最低右侧卡片底边（40×18 圆角 pill，主题 token 色，亮/暗适配，`:hover/:focus-visible` 反馈）。cell 插入锚点改为 `at || styleToggleOf(container) || deckBarOf(container) || null`，保证 cell 永远排在按钮前面；`cellAt` 忽略非 cell 子节点。按钮只在 `styleAvailable()` 为 true 且右侧卡片实际渲染时存在；旧宿主没有按钮。左侧卡片组没有按钮（风格只作用于右侧组）。band 处于 deck 堆叠时 CSS 隐藏按钮（`[data-panel-dock-strip][data-panel-dock-deck] > [data-panel-dock-style-toggle]{display:none}`），展开堆叠或用设置页切换；B 无 deck。设置页和 API 仍保留为备用/可发现入口。
+- 版本/文件：`client.js` VERSION/`package.json` 1.1.1；README 更新 What it is not + Dock styles 增「Quick switch on the card stack」；HANDOFF 1.1.1；test B guard 增按钮断言；15/15。
+- 验证：valentines 隔离 `dockb`（0.3.0-rc.2）重启后（1.1.1 client 覆盖到 profile 目录）测：A 右侧两卡时 `[data-panel-dock-style-toggle="up"]` 在 strip 内、位于最后一张 card 底部下方且半贴边；真实点击 → style b、section 内两卡+`data-panel-dock-style-toggle="down"`、expando 标记保持（不重挂载）、无 strip/left；再点 down → style a、strip 恢复、up 按钮回来、expando 仍保持；deck 开启时按钮 display none，关闭恢复；设置页仍可切换；暗色 1920×1080 亦验证/截图。真实 invictus 安装 1.1.1 后只读探针确认 ver 1.1.1、A 态不变且 up 按钮存在（不替用户切换当前视图）。详见 LOG E52。
+
 **1.1.0（B 方案：卡片进入宿主会话面板分栏；A/B 风格可切换、共用一份注册表）**
 
 用户 2026-12-16 17:25：「可以尝试全力推进B方案了，并探索B方案和A方案共存的可能性，即允许用户切换任意风格。但在万无一失之前，不得安装在 invictus 上，先用 valentines 做你需要的测试。」

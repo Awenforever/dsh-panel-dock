@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.1.0'
+    const VERSION = '1.1.1'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     // Dock style (A = side band, B = a section inside the host session panel). Stored beside
@@ -83,6 +83,7 @@ window.__ModuleLoader__.load({
       modeB: '会话面板分栏 · B', modeBDesc: '右侧卡片作为一个分栏放进宿主的会话面板里；面板关闭时它们随面板隐藏。左侧卡片不变。',
       modeBUnsupported: '当前宿主没有会话面板，B 不可用。', currentMode: '当前生效：{mode}',
       toBand: '切回右侧带（A）',
+      btnToPanel: '收进会话面板', btnToBand: '放回右侧带',
     }
     const en = { bandUnavailable: 'No conversation on this page',
       empty: 'No panels yet', toLeft: 'Move to the left panel', toRight: 'Move to the right panel',
@@ -93,6 +94,7 @@ window.__ModuleLoader__.load({
       modeB: 'Session panel section · B', modeBDesc: 'Right-side cards become one section inside the host session panel; they hide with the panel when it is closed. Left-side cards are unchanged.',
       modeBUnsupported: 'This host has no session panel, so B is unavailable.', currentMode: 'In effect: {mode}',
       toBand: 'Switch back to right band (A)',
+      btnToPanel: 'Move into the session panel', btnToBand: 'Move back to the right band',
     }
     let T = (key) => key
 
@@ -1793,8 +1795,15 @@ window.__ModuleLoader__.load({
           wantRight.forEach((id, index) => {
             const el = cellOf(id)
             const at = cellAt(bandEl, index)
-            if (at !== el) bandEl.insertBefore(el, at || deckBarOf(bandEl) || null)
+            // Keep the imperative cells ahead of the style chip; the deck bar is absolute so its
+            // DOM position does not matter visually.
+            if (at !== el) bandEl.insertBefore(el, at || styleToggleOf(bandEl) || deckBarOf(bandEl) || null)
           })
+          if (styleAvailable()) ensureStyleToggle(bandEl, 'up')
+          else {
+            const stale = styleToggleOf(bandEl)
+            if (stale && stale.parentNode) stale.parentNode.removeChild(stale)
+          }
         }
         // B: right-side cards live in the stack that the panel section rendered. While the
         // panel is closed tray.bSlot is null and the cells stay where they are (detached
@@ -1804,8 +1813,10 @@ window.__ModuleLoader__.load({
           wantRight.forEach((id, index) => {
             const el = cellOf(id)
             const at = cellAt(bEl, index)
-            if (at !== el) bEl.insertBefore(el, at || deckBarOf(bEl) || null)
+            if (at !== el) bEl.insertBefore(el, at || styleToggleOf(bEl) || deckBarOf(bEl) || null)
           })
+          // B always has a way out: the same chip flips to a down arrow under the last card.
+          ensureStyleToggle(bEl, 'down')
         }
         // Deck last: it needs the cells already in their containers to measure the front
         // card and to compute the strips. The panel section keeps the plain list (the deck's
@@ -2075,6 +2086,50 @@ window.__ModuleLoader__.load({
     const revisions = new Map()
     function revisionOf(id) {
       return revisions.get(id) || 0
+    }
+
+    // ---- style quick-switch button (1.1.1) ---------------------------------------------
+    // One small arrow chip hangs on the bottom edge of the lowest right-side card:
+    //   A (band)    -> up arrow    -> click: move the right-side cards into the session panel (B)
+    //   B (section) -> down arrow  -> click: bring the right-side cards back out to the band (A)
+    // It is created imperatively and appended to the same flex column as the cell containers
+    // (band or [data-panel-dock-b]); React never renders children in those containers, so the
+    // cell list stays untouched. The chip is only offered where styleAvailable() is true; on
+    // hosts without the session-panel section it never appears. Left-side cards get no chip:
+    // the style governs the right-side group only.
+    const STYLE_CHEVRON_UP = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true" focusable="false"><path d="M3.6 9.6 L8 5.2 L12.4 9.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    const STYLE_CHEVRON_DOWN = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true" focusable="false"><path d="M3.6 6.4 L8 10.8 L12.4 6.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    function styleToggleOf(container) {
+      if (!container) return null
+      for (const kid of container.children) {
+        if (kid.hasAttribute && kid.hasAttribute('data-panel-dock-style-toggle')) return kid
+      }
+      return null
+    }
+    function ensureStyleToggle(container, direction) {
+      if (!container) return null
+      let btn = styleToggleOf(container)
+      if (!btn) {
+        btn = document.createElement('button')
+        btn.type = 'button'
+        btn.addEventListener('click', (event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          if (styleAvailable()) toggleStyle()
+        })
+        container.appendChild(btn)
+      }
+      const dir = direction === 'down' ? 'down' : 'up'
+      if (btn.getAttribute('data-panel-dock-style-toggle') !== dir) {
+        btn.setAttribute('data-panel-dock-style-toggle', dir)
+        btn.innerHTML = dir === 'down' ? STYLE_CHEVRON_DOWN : STYLE_CHEVRON_UP
+      }
+      const label = T(dir === 'down' ? 'btnToBand' : 'btnToPanel')
+      if (btn.getAttribute('aria-label') !== label) {
+        btn.setAttribute('aria-label', label)
+        btn.title = label
+      }
+      return btn
     }
 
     // ---- B: the dock's one section inside the host session panel ----------------------
@@ -2368,6 +2423,21 @@ window.__ModuleLoader__.load({
       '[data-panel-dock-b] [data-panel-dock-cell]{flex:0 0 auto;min-width:0;width:100%;}',
       '[data-panel-dock-b] [data-panel-dock-frame]{transition:background-color 140ms ease,box-shadow 140ms ease,border-color 140ms ease;}',
       '[data-panel-dock-b] [data-panel-dock-frame][data-pd-dark]{background:#2e3135 !important}',
+      // ---- style quick-switch chip (1.1.1) ----
+      // Sits in the same flex column as the cells, half-hanging on the lowest card's bottom
+      // edge. Colors come from the theme tokens stampTheme() writes on :root, so it follows
+      // light/dark without a second palette. Hidden while the band is stacked (deck): the
+      // collapsed deck has no "lowest card" row and its absolute cells own that edge; use
+      // Settings or unfold the deck to switch. pointer-events:auto is required because the
+      // band column is pointer-events:none.
+      '[data-panel-dock-style-toggle]{pointer-events:auto;align-self:center;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:40px;height:18px;margin:-11px 0 0;padding:0;box-sizing:border-box;border-radius:999px;border:1px solid var(--pd-card-border,var(--dsw-alias-border-l1,rgba(15,23,42,.12)));background:var(--pd-card-bg,#fff);color:var(--pd-card-muted,var(--dsw-alias-label-secondary,#6b7280));box-shadow:0 2px 6px rgba(15,23,42,.10);cursor:pointer;transition:background-color 140ms ease,color 140ms ease,border-color 140ms ease,box-shadow 140ms ease;}',
+      '[data-panel-dock-style-toggle]:hover{color:var(--pd-card-fg,var(--dsw-alias-label-primary,#111827));border-color:var(--pd-card-accent,var(--dsw-alias-brand-primary,#2563eb));box-shadow:0 3px 8px rgba(15,23,42,.16);}',
+      '[data-panel-dock-style-toggle]:focus-visible{outline:2px solid var(--pd-card-accent,var(--dsw-alias-brand-primary,#2563eb));outline-offset:1px;}',
+      '[data-panel-dock-style-toggle] svg{display:block;width:14px;height:14px;pointer-events:none;}',
+      '[data-panel-dock-strip][data-panel-dock-deck] > [data-panel-dock-style-toggle]{display:none}',
+      // Dark theme: the root --pd-card-bg is #26282b while the frames use #2e3135; keep the
+      // chip on the same raised surface as the cards so it does not read as a hole.
+      '[data-pd-theme="dark"] [data-panel-dock-style-toggle]{background:#2e3135;color:var(--pd-card-fg,#e8eaed);}',
     ].join('')
     function apply(ctx) {
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-panel-dock: locale')
