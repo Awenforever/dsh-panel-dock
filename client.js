@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.1.1'
+    const VERSION = '1.2.0'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     // Dock style (A = side band, B = a section inside the host session panel). Stored beside
@@ -417,9 +417,35 @@ window.__ModuleLoader__.load({
       boxShadow: '0 3px 12px 0 rgba(0,0,0,0.16)',
     }
 
+    // Quick style switch (1.2.0): rendered by React as the last child of the frame that owns
+    // the lowest right-side card. Hidden below the card's bottom edge at rest (see BAND_CSS);
+    // hovering/focusing the card slides it up so its bottom edge is flush with the card's.
+    // A -> up arrow (move into the session panel / B); B -> down arrow (move back to the band / A).
+    function styleToggleButton(direction) {
+      const down = direction === 'down'
+      const label = T(down ? 'btnToBand' : 'btnToPanel')
+      return h('button', {
+        key: 'style-toggle',
+        type: 'button',
+        'data-panel-dock-style-toggle': direction,
+        'aria-label': label,
+        title: label,
+        onClick: (event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          if (styleAvailable()) toggleStyle()
+        },
+      }, h('svg', {
+        viewBox: '0 0 16 16', width: 14, height: 14, fill: 'none', 'aria-hidden': 'true', focusable: 'false',
+      }, h('path', {
+        d: down ? 'M3.6 6.4 L8 10.8 L12.4 6.4' : 'M3.6 9.6 L8 5.2 L12.4 9.6',
+        stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round',
+      })))
+    }
+
     // A panel owns its own rectangle: the dock passes sizing through `style` and the
     // component must spread it onto its single root element.
-    function renderPanel(panel) {
+    function renderPanel(panel, styleToggle) {
       const card = h(panel.component, {
         key: panel.id,
         active: true,
@@ -437,10 +463,14 @@ window.__ModuleLoader__.load({
         },
       })
       if (!frameEnabled(panel)) return card
+      const frameStyle = Object.assign({}, FRAME_STYLE, { display: 'flex', flexDirection: 'column' })
+      // Only the frame that carries the toggle is a containing block for it; ordinary cards
+      // keep the previous containing-block behaviour for any absolutely positioned content.
+      if (styleToggle) frameStyle.position = 'relative'
       return h('div', {
         'data-panel-dock-frame': panel.id,
-        style: Object.assign({}, FRAME_STYLE, { display: 'flex', flexDirection: 'column' }),
-      }, card)
+        style: frameStyle,
+      }, card, styleToggle ? styleToggleButton(styleToggle) : null)
     }
 
     // Left panels live in the sidebar footer, in registration order.
@@ -1795,15 +1825,8 @@ window.__ModuleLoader__.load({
           wantRight.forEach((id, index) => {
             const el = cellOf(id)
             const at = cellAt(bandEl, index)
-            // Keep the imperative cells ahead of the style chip; the deck bar is absolute so its
-            // DOM position does not matter visually.
-            if (at !== el) bandEl.insertBefore(el, at || styleToggleOf(bandEl) || deckBarOf(bandEl) || null)
+            if (at !== el) bandEl.insertBefore(el, at || deckBarOf(bandEl) || null)
           })
-          if (styleAvailable()) ensureStyleToggle(bandEl, 'up')
-          else {
-            const stale = styleToggleOf(bandEl)
-            if (stale && stale.parentNode) stale.parentNode.removeChild(stale)
-          }
         }
         // B: right-side cards live in the stack that the panel section rendered. While the
         // panel is closed tray.bSlot is null and the cells stay where they are (detached
@@ -1813,10 +1836,8 @@ window.__ModuleLoader__.load({
           wantRight.forEach((id, index) => {
             const el = cellOf(id)
             const at = cellAt(bEl, index)
-            if (at !== el) bEl.insertBefore(el, at || styleToggleOf(bEl) || deckBarOf(bEl) || null)
+            if (at !== el) bEl.insertBefore(el, at || deckBarOf(bEl) || null)
           })
-          // B always has a way out: the same chip flips to a down arrow under the last card.
-          ensureStyleToggle(bEl, 'down')
         }
         // Deck last: it needs the cells already in their containers to measure the front
         // card and to compute the strips. The panel section keeps the plain list (the deck's
@@ -1931,12 +1952,18 @@ window.__ModuleLoader__.load({
         })
         nodes.push(portalHost ? createPortal(bandEl, portalHost, 'band') : bandEl)
       }
+      const lastRightId = right.length ? right[right.length - 1].id : null
+      const toggleFor = (panel) => {
+        if (!styleAvailable() || panel.id !== lastRightId) return null
+        if (panelMode) return 'down'
+        return inBand ? 'up' : null
+      }
       for (const panel of all) {
         nodes.push(createPortal(h(CardBoundary, {
           key: panel.id + ':' + revisionOf(panel.id),
           id: panel.id,
           fallback: () => errorCard(panel),
-        }, renderPanel(panel)), cellOf(panel.id), panel.id))
+        }, renderPanel(panel, toggleFor(panel))), cellOf(panel.id), panel.id))
       }
       return h(React.Fragment, null, nodes)
     }
@@ -2086,50 +2113,6 @@ window.__ModuleLoader__.load({
     const revisions = new Map()
     function revisionOf(id) {
       return revisions.get(id) || 0
-    }
-
-    // ---- style quick-switch button (1.1.1) ---------------------------------------------
-    // One small arrow chip hangs on the bottom edge of the lowest right-side card:
-    //   A (band)    -> up arrow    -> click: move the right-side cards into the session panel (B)
-    //   B (section) -> down arrow  -> click: bring the right-side cards back out to the band (A)
-    // It is created imperatively and appended to the same flex column as the cell containers
-    // (band or [data-panel-dock-b]); React never renders children in those containers, so the
-    // cell list stays untouched. The chip is only offered where styleAvailable() is true; on
-    // hosts without the session-panel section it never appears. Left-side cards get no chip:
-    // the style governs the right-side group only.
-    const STYLE_CHEVRON_UP = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true" focusable="false"><path d="M3.6 9.6 L8 5.2 L12.4 9.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
-    const STYLE_CHEVRON_DOWN = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true" focusable="false"><path d="M3.6 6.4 L8 10.8 L12.4 6.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
-    function styleToggleOf(container) {
-      if (!container) return null
-      for (const kid of container.children) {
-        if (kid.hasAttribute && kid.hasAttribute('data-panel-dock-style-toggle')) return kid
-      }
-      return null
-    }
-    function ensureStyleToggle(container, direction) {
-      if (!container) return null
-      let btn = styleToggleOf(container)
-      if (!btn) {
-        btn = document.createElement('button')
-        btn.type = 'button'
-        btn.addEventListener('click', (event) => {
-          event.preventDefault()
-          event.stopPropagation()
-          if (styleAvailable()) toggleStyle()
-        })
-        container.appendChild(btn)
-      }
-      const dir = direction === 'down' ? 'down' : 'up'
-      if (btn.getAttribute('data-panel-dock-style-toggle') !== dir) {
-        btn.setAttribute('data-panel-dock-style-toggle', dir)
-        btn.innerHTML = dir === 'down' ? STYLE_CHEVRON_DOWN : STYLE_CHEVRON_UP
-      }
-      const label = T(dir === 'down' ? 'btnToBand' : 'btnToPanel')
-      if (btn.getAttribute('aria-label') !== label) {
-        btn.setAttribute('aria-label', label)
-        btn.title = label
-      }
-      return btn
     }
 
     // ---- B: the dock's one section inside the host session panel ----------------------
@@ -2356,7 +2339,7 @@ window.__ModuleLoader__.load({
       // pads its own root shifts its header by a different amount per card (measured: USTC 17px,
       // Codex 18px, Memory 9px from the card edge) -- that is the "headers don't line up" report.
       // Inner blocks keep their own padding; only the root's is dropped.
-      '[data-panel-dock-frame] > *{padding:0 !important;margin:0 !important;border:0 !important;',
+      '[data-panel-dock-frame] > *:not([data-panel-dock-style-toggle]){padding:0 !important;margin:0 !important;border:0 !important;',
       'border-radius:0 !important;background:transparent !important;box-shadow:none !important;}',
       // ---- affordance: the card edge drops into a gradient band ----
       // The affordance is a glass overlay, not a row: it takes no layout space, sits on
@@ -2413,31 +2396,38 @@ window.__ModuleLoader__.load({
       '[data-panel-dock-strip] [data-panel-dock-cell]{transition:none}',
       '[data-panel-dock-deck]{transition:none}',
       '[data-panel-dock-deck] > [data-panel-dock-cell]{transition:none}}',
-      // ---- B: the right-side cards as one section inside the host session panel ----
-      // The host supplies the <section> chrome (title, fold, drag order, scrolling); this
-      // is only the stack inside its body. Frames keep the shared card look (white / dark
-      // surface stamped into --pd-card-bg, 1px border, radius, shadow) so they read as the
-      // same cards as in the left stack, on the panel's own surface.
-      '[data-panel-dock-b]{display:flex;flex-direction:column;gap:6px;min-width:0;width:100%;box-sizing:border-box;}',
+      // ---- B: right-side cards as native session-panel entries (1.2.0 redesign) ----
+      // The host session panel is a flat list: rows are transparent, inset 6px, hover with
+      // --dsw-alias-interactive-bg-hover, radius --dsw-radius-sm, and carry no per-row
+      // border/shadow/box. B adopts that language instead of placing boxed cards inside the
+      // panel: the dock frame becomes a row (same 6px inset, same hover wash, same radius,
+      // same text tokens already stamped by stampTheme); the card's own content still
+      // renders inside. The host still draws the only hairline (above the section).
+      '[data-panel-dock-b]{display:flex;flex-direction:column;gap:2px;min-width:0;width:100%;box-sizing:border-box;}',
       '[data-panel-dock-b]:empty{display:none;}',
       '[data-panel-dock-b] [data-panel-dock-cell]{flex:0 0 auto;min-width:0;width:100%;}',
-      '[data-panel-dock-b] [data-panel-dock-frame]{transition:background-color 140ms ease,box-shadow 140ms ease,border-color 140ms ease;}',
-      '[data-panel-dock-b] [data-panel-dock-frame][data-pd-dark]{background:#2e3135 !important}',
-      // ---- style quick-switch chip (1.1.1) ----
-      // Sits in the same flex column as the cells, half-hanging on the lowest card's bottom
-      // edge. Colors come from the theme tokens stampTheme() writes on :root, so it follows
-      // light/dark without a second palette. Hidden while the band is stacked (deck): the
-      // collapsed deck has no "lowest card" row and its absolute cells own that edge; use
-      // Settings or unfold the deck to switch. pointer-events:auto is required because the
-      // band column is pointer-events:none.
-      '[data-panel-dock-style-toggle]{pointer-events:auto;align-self:center;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:40px;height:18px;margin:-11px 0 0;padding:0;box-sizing:border-box;border-radius:999px;border:1px solid var(--pd-card-border,var(--dsw-alias-border-l1,rgba(15,23,42,.12)));background:var(--pd-card-bg,#fff);color:var(--pd-card-muted,var(--dsw-alias-label-secondary,#6b7280));box-shadow:0 2px 6px rgba(15,23,42,.10);cursor:pointer;transition:background-color 140ms ease,color 140ms ease,border-color 140ms ease,box-shadow 140ms ease;}',
-      '[data-panel-dock-style-toggle]:hover{color:var(--pd-card-fg,var(--dsw-alias-label-primary,#111827));border-color:var(--pd-card-accent,var(--dsw-alias-brand-primary,#2563eb));box-shadow:0 3px 8px rgba(15,23,42,.16);}',
-      '[data-panel-dock-style-toggle]:focus-visible{outline:2px solid var(--pd-card-accent,var(--dsw-alias-brand-primary,#2563eb));outline-offset:1px;}',
-      '[data-panel-dock-style-toggle] svg{display:block;width:14px;height:14px;pointer-events:none;}',
-      '[data-panel-dock-strip][data-panel-dock-deck] > [data-panel-dock-style-toggle]{display:none}',
-      // Dark theme: the root --pd-card-bg is #26282b while the frames use #2e3135; keep the
-      // chip on the same raised surface as the cards so it does not read as a hole.
-      '[data-pd-theme="dark"] [data-panel-dock-style-toggle]{background:#2e3135;color:var(--pd-card-fg,#e8eaed);}',
+      '[data-panel-dock-b] [data-panel-dock-frame]{background:transparent !important;border:0 !important;border-radius:var(--dsw-radius-sm,8px) !important;box-shadow:none !important;padding:7px 6px !important;transition:background-color 120ms ease !important;}',
+      '[data-panel-dock-b] [data-panel-dock-frame]:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(15,23,42,.045)) !important;}',
+      '[data-panel-dock-b] [data-panel-dock-frame][data-pd-dark]{background:transparent !important;border-color:transparent !important;box-shadow:none !important;}',
+      '[data-panel-dock-b] [data-panel-dock-frame][data-pd-dark]:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(255,255,255,.06)) !important;}',
+      // ---- style quick-switch tab (1.2.0) ----
+      // A React child of the frame that owns the lowest right-side card. At rest it sits
+      // just below that card's bottom edge, invisible (opacity 0, pointer-events none).
+      // Hovering the card — or focusing its button via keyboard — slides it up 160ms until
+      // its bottom edge is flush with the card's bottom (bottom:0). It is 18px tall, so
+      // shown it occupies the bottom 18px inside the card. The deck hides it while stacked
+      // (no lowest-card row); touch hosts keep it visible because there is no hover.
+      '[data-panel-dock-frame] > [data-panel-dock-style-toggle]{position:absolute;left:50%;bottom:0;z-index:6;display:inline-flex;align-items:center;justify-content:center;width:44px;height:18px;padding:0;margin:0;box-sizing:border-box;border:1px solid var(--pd-card-border,var(--dsw-alias-border-l1,rgba(15,23,42,.12)));border-bottom:0;border-radius:9px 9px 0 0;background:var(--pd-card-bg,#fff);color:var(--pd-card-muted,var(--dsw-alias-label-secondary,#6b7280));box-shadow:0 -1px 5px rgba(15,23,42,.10);cursor:pointer;transform:translate(-50%,100%);opacity:0;pointer-events:none;outline:none;transition:transform 160ms cubic-bezier(.4,0,.2,1),opacity 120ms ease,color 140ms ease,border-color 140ms ease;}',
+      '[data-panel-dock-frame]:hover > [data-panel-dock-style-toggle],[data-panel-dock-frame]:focus-within > [data-panel-dock-style-toggle],[data-panel-dock-frame] > [data-panel-dock-style-toggle]:focus-visible{transform:translate(-50%,0);opacity:1;pointer-events:auto;}',
+      '[data-panel-dock-frame] > [data-panel-dock-style-toggle]:hover{color:var(--pd-card-fg,var(--dsw-alias-label-primary,#111827));border-color:var(--pd-card-accent,var(--dsw-alias-brand-primary,#2563eb));}',
+      '[data-panel-dock-frame] > [data-panel-dock-style-toggle]:focus-visible{outline:2px solid var(--pd-card-accent,var(--dsw-alias-brand-primary,#2563eb));outline-offset:-2px;border-color:var(--pd-card-accent,var(--dsw-alias-brand-primary,#2563eb));color:var(--pd-card-fg,var(--dsw-alias-label-primary,#111827));}',
+      '[data-panel-dock-frame] > [data-panel-dock-style-toggle] svg{display:block;width:14px;height:14px;pointer-events:none;}',
+      // Reserve the bottom 18px tab band inside the lowest right-side card so the sliding tab never
+      // covers that card's own last row of content (frame padding stays constant, so no layout shift on hover).
+      '[data-panel-dock-frame]:has(> [data-panel-dock-style-toggle]){padding-bottom:25px !important;}',
+      '[data-panel-dock-strip][data-panel-dock-deck] [data-panel-dock-style-toggle]{display:none}',
+      '@media (hover: none){[data-panel-dock-frame] > [data-panel-dock-style-toggle]{transform:translate(-50%,0);opacity:1;pointer-events:auto;}}',
+      '@media (prefers-reduced-motion: reduce){[data-panel-dock-frame] > [data-panel-dock-style-toggle]{transition:none;}}',
     ].join('')
     function apply(ctx) {
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-panel-dock: locale')

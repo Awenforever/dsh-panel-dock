@@ -216,18 +216,34 @@ test('style B: dock cards as a host session-panel section, with an A/B switch (1
   assert.match(src, /if \(panelMode\) for \(const id of wantRight\) resetDeckCell\(tray\.cells\.get\(id\)\)/);
   assert.match(src, /function resetDeckCell\(el\)/);
   assert.doesNotMatch(src, /syncDeck\(bEl/);
-  // 1.1.1: the quick style-switch chip under the lowest right-side card.
+  // 1.2.0: the quick style-switch tab is a React child of the lowest right-side card's frame,
+  // hidden below its bottom edge and slid up (bottom flush) on hover/focus.
   assert.match(src, /data-panel-dock-style-toggle/);
-  assert.match(src, /function ensureStyleToggle\(container, direction\)/);
-  assert.match(src, /ensureStyleToggle\(bandEl, 'up'\)/);
-  assert.match(src, /ensureStyleToggle\(bEl, 'down'\)/);
+  assert.match(src, /function styleToggleButton\(direction\)/);
+  assert.match(src, /function renderPanel\(panel, styleToggle\)/);
+  assert.match(src, /styleToggle \? styleToggleButton\(styleToggle\) : null/);
+  assert.match(src, /const toggleFor = \(panel\) => \{/);
+  assert.match(src, /if \(panelMode\) return 'down'/);
+  assert.match(src, /return inBand \? 'up' : null/);
+  assert.match(src, /renderPanel\(panel, toggleFor\(panel\)\)/);
   assert.match(src, /btnToPanel: '收进会话面板', btnToBand: '放回右侧带'/);
   assert.match(src, /btnToPanel: 'Move into the session panel', btnToBand: 'Move back to the right band'/);
-  assert.match(src, /\[data-panel-dock-strip\]\[data-panel-dock-deck\] > \[data-panel-dock-style-toggle\]\{display:none\}/);
-  assert.match(src, /styleToggleOf\(bandEl\) \|\| deckBarOf\(bandEl\)/);
+  assert.doesNotMatch(src, /ensureStyleToggle|styleToggleOf/);
+  assert.match(src, /\[data-panel-dock-frame\] > \[data-panel-dock-style-toggle\]\{position:absolute;left:50%;bottom:0;/);
+  assert.match(src, /transform:translate\(-50%,100%\);opacity:0;pointer-events:none;/);
+  assert.match(src, /\[data-panel-dock-frame\]:hover > \[data-panel-dock-style-toggle\],\[data-panel-dock-frame\]:focus-within > \[data-panel-dock-style-toggle\]/);
+  assert.match(src, /\{transform:translate\(-50%,0\);opacity:1;pointer-events:auto;\}/);
+  assert.match(src, /\[data-panel-dock-strip\]\[data-panel-dock-deck\] \[data-panel-dock-style-toggle\]\{display:none\}/);
+  assert.match(src, /\[data-panel-dock-frame\]:has\(> \[data-panel-dock-style-toggle\]\)\{padding-bottom:25px !important;\}/);
+  assert.match(src, /\[data-panel-dock-frame\] > \*:not\(\[data-panel-dock-style-toggle\]\)\{padding:0 !important;/);
+  // 1.2.0 B redesign: frames become flat host-native panel rows (transparent, 6px inset,
+  // radius-sm, hover wash) instead of boxed cards.
+  assert.match(src, /\[data-panel-dock-b\] \[data-panel-dock-frame\]\{background:transparent !important;border:0 !important;border-radius:var\(--dsw-radius-sm,8px\) !important;box-shadow:none !important;padding:7px 6px !important;/);
+  assert.match(src, /\[data-panel-dock-b\] \[data-panel-dock-frame\]:hover\{background:var\(--dsw-alias-interactive-bg-hover,/);
+  assert.doesNotMatch(src, /\[data-panel-dock-b\] \[data-panel-dock-frame\]\[data-pd-dark\]\{background:#2e3135/);
   // README documents both styles for card authors and users.
   const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
   assert.match(readme, /## Dock styles/);
   const handoff = readFileSync(new URL('../HANDOFF.md', import.meta.url), 'utf8');
-  assert.match(handoff, /1\.1\.0/);
+  assert.match(handoff, /1\.2\.0/);
 });
