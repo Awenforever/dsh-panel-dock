@@ -75,8 +75,8 @@ There is no dock window to open, close, widen or collapse. The dock owns exactly
 controls for its own style: a transient arrow tab that slides in from the bottom edge of the
 lowest right-side card on hover (see "Quick switch on the card stack" below) and its settings page
 (**Settings → Panel dock**, reached from the account menu → Settings). In B style the host also
-renders one dock-owned section ("Plugin panels") inside its own session panel; that section exists
-only while at least one right-side card does.
+renders one dock-owned section ("Plugins"; section title `插件` in Chinese) inside its own session
+panel; that section exists only while at least one right-side card does.
 
 ## Dock styles
 
@@ -86,7 +86,7 @@ preference are orthogonal to the style and keep working unchanged in both.
 | Style | Where right-side cards render | Notes |
 |---|---|---|
 | **A — right band** (default) | the floating band beside the conversation (`shell.overlay`), sinking under the host session panel when one exists | all behaviour shipped through 1.0.x |
-| **B — session panel section** | one draggable, foldable section inside the host's own session panel (`conversation.session.panel.section`, DSH 0.3.0+) | the host owns title, fold arrow, drag reorder and scrolling; the dock frames become **flat host-native panel rows** (transparent, 6px inset like the host's rows, `--dsw-radius-sm`, hover wash `--dsw-alias-interactive-bg-hover`, no border/shadow/box) instead of boxed cards |
+| **B — session panel section** | one draggable, foldable section inside the host's own session panel (`conversation.session.panel.section`, DSH 0.3.0+; titled `插件` / "Plugins") | the host owns title, fold arrow, drag reorder and scrolling; the dock frames become **flat host-native panel rows** (transparent, 6px inset like the host's rows, `--dsw-radius-sm`, hover wash `--dsw-alias-interactive-bg-hover`, no border/shadow/box) instead of boxed cards; adjacent rows are separated by a quieter intra-section divider — a short centered line whose two ends fade out (56% wide, gradient through `--dsw-alias-border-l2`), distinct from the host's full-width inter-section hairline |
 
 Switch in **Settings → Panel dock** (the sidebar account menu → Settings → 面板停靠). The choice
 applies immediately, is remembered in `localStorage["dsh.panel-dock.style.v1"]` (`"a"` or `"b"`),
@@ -106,7 +106,9 @@ A small dock-owned arrow tab lives in the frame of the **lowest right-side card*
 visible at rest: it sits just below that card's bottom edge (`opacity:0`, translated down by its
 own height). When the pointer hovers that card — or the tab receives keyboard focus — it slides up
 (160ms, `cubic-bezier(.4,0,.2,1)`) until **its bottom edge is flush with the card's bottom edge**
-(`bottom:0`) and fades in; leaving hides it again.
+(`bottom:0`) and fades in; leaving hides it again. It deliberately overlays the card's bottom 18px
+directly: **no extra blank band is reserved** and the frame keeps the same padding as every other
+card.
 
 - In **A** it points **up** (`data-panel-dock-style-toggle="up"`, title `收进会话面板` /
   "Move into the session panel"). Click: the right-side cards move up into the session panel and

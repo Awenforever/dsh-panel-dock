@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.2.0'
+    const VERSION = '1.2.1'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     // Dock style (A = side band, B = a section inside the host session panel). Stored beside
@@ -77,7 +77,7 @@ window.__ModuleLoader__.load({
 
     const zh = { bandUnavailable: '此页无对话区',
       empty: '暂无面板', toLeft: '移到左侧', toRight: '移到右侧', cardCrashed: '渲染失败（已隔离）',
-      sectionTitle: '插件面板', settingsTitle: '面板停靠',
+      sectionTitle: '插件', settingsTitle: '面板停靠',
       settingsIntro: '选择卡片的停靠风格。切换立即生效并被记住；每张卡片的左右偏好不受影响。',
       modeA: '右侧带 · A', modeADesc: '卡片浮在对话右侧的窄带里；有宿主会话面板时自动沉到面板下方。左侧卡片不变。',
       modeB: '会话面板分栏 · B', modeBDesc: '右侧卡片作为一个分栏放进宿主的会话面板里；面板关闭时它们随面板隐藏。左侧卡片不变。',
@@ -88,7 +88,7 @@ window.__ModuleLoader__.load({
     const en = { bandUnavailable: 'No conversation on this page',
       empty: 'No panels yet', toLeft: 'Move to the left panel', toRight: 'Move to the right panel',
       cardCrashed: 'failed to render (isolated)',
-      sectionTitle: 'Plugin panels', settingsTitle: 'Panel dock',
+      sectionTitle: 'Plugins', settingsTitle: 'Panel dock',
       settingsIntro: 'Choose where docked cards live. The switch applies immediately and is remembered; each card keeps its left/right preference.',
       modeA: 'Right band · A', modeADesc: 'Cards sit in a narrow column to the right of the conversation; they sink under the host session panel when there is one. Left-side cards are unchanged.',
       modeB: 'Session panel section · B', modeBDesc: 'Right-side cards become one section inside the host session panel; they hide with the panel when it is closed. Left-side cards are unchanged.',
@@ -2406,6 +2406,10 @@ window.__ModuleLoader__.load({
       '[data-panel-dock-b]{display:flex;flex-direction:column;gap:2px;min-width:0;width:100%;box-sizing:border-box;}',
       '[data-panel-dock-b]:empty{display:none;}',
       '[data-panel-dock-b] [data-panel-dock-cell]{flex:0 0 auto;min-width:0;width:100%;}',
+      // Adjacent cards are separated by a quieter intra-section divider distinct from the host's
+      // full-width inter-section hairline: a short centered line whose two ends fade out. Drawn on
+      // the cell (not the frame) so the row hover wash never covers it.
+      '[data-panel-dock-b] [data-panel-dock-cell] + [data-panel-dock-cell]::before{content:"";display:block;width:56%;height:1px;margin:1px auto 3px;background:linear-gradient(90deg,transparent 0%,var(--dsw-alias-border-l2,rgba(15,23,42,.12)) 22%,var(--dsw-alias-border-l2,rgba(15,23,42,.12)) 78%,transparent 100%);pointer-events:none;}',
       '[data-panel-dock-b] [data-panel-dock-frame]{background:transparent !important;border:0 !important;border-radius:var(--dsw-radius-sm,8px) !important;box-shadow:none !important;padding:7px 6px !important;transition:background-color 120ms ease !important;}',
       '[data-panel-dock-b] [data-panel-dock-frame]:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(15,23,42,.045)) !important;}',
       '[data-panel-dock-b] [data-panel-dock-frame][data-pd-dark]{background:transparent !important;border-color:transparent !important;box-shadow:none !important;}',
@@ -2414,17 +2418,15 @@ window.__ModuleLoader__.load({
       // A React child of the frame that owns the lowest right-side card. At rest it sits
       // just below that card's bottom edge, invisible (opacity 0, pointer-events none).
       // Hovering the card — or focusing its button via keyboard — slides it up 160ms until
-      // its bottom edge is flush with the card's bottom (bottom:0). It is 18px tall, so
-      // shown it occupies the bottom 18px inside the card. The deck hides it while stacked
+      // its bottom edge is flush with the card's bottom (bottom:0). It deliberately overlays
+      // the card's bottom 18px directly (no extra blank band is reserved; frame padding is the
+      // same as every other card). The deck hides it while stacked
       // (no lowest-card row); touch hosts keep it visible because there is no hover.
       '[data-panel-dock-frame] > [data-panel-dock-style-toggle]{position:absolute;left:50%;bottom:0;z-index:6;display:inline-flex;align-items:center;justify-content:center;width:44px;height:18px;padding:0;margin:0;box-sizing:border-box;border:1px solid var(--pd-card-border,var(--dsw-alias-border-l1,rgba(15,23,42,.12)));border-bottom:0;border-radius:9px 9px 0 0;background:var(--pd-card-bg,#fff);color:var(--pd-card-muted,var(--dsw-alias-label-secondary,#6b7280));box-shadow:0 -1px 5px rgba(15,23,42,.10);cursor:pointer;transform:translate(-50%,100%);opacity:0;pointer-events:none;outline:none;transition:transform 160ms cubic-bezier(.4,0,.2,1),opacity 120ms ease,color 140ms ease,border-color 140ms ease;}',
       '[data-panel-dock-frame]:hover > [data-panel-dock-style-toggle],[data-panel-dock-frame]:focus-within > [data-panel-dock-style-toggle],[data-panel-dock-frame] > [data-panel-dock-style-toggle]:focus-visible{transform:translate(-50%,0);opacity:1;pointer-events:auto;}',
       '[data-panel-dock-frame] > [data-panel-dock-style-toggle]:hover{color:var(--pd-card-fg,var(--dsw-alias-label-primary,#111827));border-color:var(--pd-card-accent,var(--dsw-alias-brand-primary,#2563eb));}',
       '[data-panel-dock-frame] > [data-panel-dock-style-toggle]:focus-visible{outline:2px solid var(--pd-card-accent,var(--dsw-alias-brand-primary,#2563eb));outline-offset:-2px;border-color:var(--pd-card-accent,var(--dsw-alias-brand-primary,#2563eb));color:var(--pd-card-fg,var(--dsw-alias-label-primary,#111827));}',
       '[data-panel-dock-frame] > [data-panel-dock-style-toggle] svg{display:block;width:14px;height:14px;pointer-events:none;}',
-      // Reserve the bottom 18px tab band inside the lowest right-side card so the sliding tab never
-      // covers that card's own last row of content (frame padding stays constant, so no layout shift on hover).
-      '[data-panel-dock-frame]:has(> [data-panel-dock-style-toggle]){padding-bottom:25px !important;}',
       '[data-panel-dock-strip][data-panel-dock-deck] [data-panel-dock-style-toggle]{display:none}',
       '@media (hover: none){[data-panel-dock-frame] > [data-panel-dock-style-toggle]{transform:translate(-50%,0);opacity:1;pointer-events:auto;}}',
       '@media (prefers-reduced-motion: reduce){[data-panel-dock-frame] > [data-panel-dock-style-toggle]{transition:none;}}',

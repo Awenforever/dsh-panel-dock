@@ -234,7 +234,16 @@ test('style B: dock cards as a host session-panel section, with an A/B switch (1
   assert.match(src, /\[data-panel-dock-frame\]:hover > \[data-panel-dock-style-toggle\],\[data-panel-dock-frame\]:focus-within > \[data-panel-dock-style-toggle\]/);
   assert.match(src, /\{transform:translate\(-50%,0\);opacity:1;pointer-events:auto;\}/);
   assert.match(src, /\[data-panel-dock-strip\]\[data-panel-dock-deck\] \[data-panel-dock-style-toggle\]\{display:none\}/);
-  assert.match(src, /\[data-panel-dock-frame\]:has\(> \[data-panel-dock-style-toggle\]\)\{padding-bottom:25px !important;\}/);
+  // 1.2.1: no reserved blank band; the tab overlays the card bottom directly; B title is 插件/Plugins;
+  // adjacent B rows use a quieter centered short gradient-faded line (not the host's full-width
+  // inter-section hairline).
+  assert.doesNotMatch(src, /padding-bottom:25px/);
+  assert.doesNotMatch(src, /:has\(> \[data-panel-dock-style-toggle\]\)\{padding-bottom/);
+  assert.match(src, /sectionTitle: '插件', settingsTitle: '面板停靠'/);
+  assert.match(src, /sectionTitle: 'Plugins', settingsTitle: 'Panel dock'/);
+  assert.match(src, /\[data-panel-dock-b\] \[data-panel-dock-cell\] \+ \[data-panel-dock-cell\]::before\{content:"";display:block;width:56%;height:1px;margin:1px auto 3px;background:linear-gradient\(90deg,transparent 0%,var\(--dsw-alias-border-l2,rgba\(15,23,42,\.12\)\) 22%,var\(--dsw-alias-border-l2,rgba\(15,23,42,\.12\)\) 78%,transparent 100%\);pointer-events:none;\}/);
+  assert.doesNotMatch(src, /\[data-panel-dock-cell\] \+ \[data-panel-dock-cell\]\{border-top:0\.5px/);
+  assert.match(src, /deliberately overlays/);
   assert.match(src, /\[data-panel-dock-frame\] > \*:not\(\[data-panel-dock-style-toggle\]\)\{padding:0 !important;/);
   // 1.2.0 B redesign: frames become flat host-native panel rows (transparent, 6px inset,
   // radius-sm, hover wash) instead of boxed cards.
