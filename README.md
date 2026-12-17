@@ -384,6 +384,25 @@ Published as `dsh-panel-dock` on npm. Companion cards shipping a dock integratio
 `dsh-ustc-quota` (`ustc-quota`), `dsh-loci` (`loci-memory`), `dsh-codex-advisor` (`codex-advisor`).
 The dock draws no UI of its own — with no registered card nothing is shown.
 
+### Supported hosts
+
+| Host | Version | Status (dsh-panel-dock 1.2.1) |
+|---|---|---|
+| DeepSeek Harness Desktop | 0.3.0-rc.2 | **Verified** on invictus live (A/B round-trip, hover tab, panel hide/show, deck, light/dark; console 0 errors). |
+| DeepSeek Harness Desktop | 0.3.0-rc.3 | **Verified** through real TokenWorks 0.3.3 (same bundled DSH rc.3): A → B → A round-trip, cards keep state, console 0 errors, no rc.3 `RangeError` with Codex Advisor 0.11.17. |
+| TokenWorks (词元工坊) | 0.3.3 (DSH 0.3.0-rc.3, commit 181d685) | **Verified with an overlay-panel caveat**: in the real app (profile `desktop`, window 1280×820) open a conversation, then open the host 会话面板 toggle (overlay, 280px). Style A shows the right band under the panel's 环境 section; clicking the lowest card's up tab moves the three cards into the host section titled 插件 (flat rows, hover wash, `padding: 7px 6px`); the down tab moves them back to A. While the host session panel is closed the band is hidden by the panel-feature rule — open 会话面板 to show the dock. |
+| DeepSeek Harness Desktop | 0.2.x | Not re-verified on 1.2.1 (declared in `engines.dsh`; older-host runtime regression still open). |
+| TokenWorks | ≤ 0.3.2 | Not re-verified on 1.2.1 (earlier 1.1.x smoke only). |
+
+TokenWorks 0.3.3 evidence (2026-12-17, `ustc-wjh`, real app, Windows 11): app binary 0.3.3.1106;
+renderer `window.__DSH_BOOT__.release = { version: "0.3.0-rc.3", commit: "181d685" }`; profile
+`desktop` (`%APPDATA%\tokenworks-desktop-harness`) had `dsh-panel-dock@1.2.1` installed;
+`window.__dshPanelDock.version = "1.2.1"`, `styleSupported() = true`, three panels registered
+(`ustc-quota`, `loci-memory`, `codex-advisor`). During the round-trip the React cells stayed
+connected across A → B → A. The host session panel in this TokenWorks build is an overlay that
+starts closed; the A band appears once it is opened. TokenWorks `≤ 0.3.2` is not covered by the
+1.2.1 run.
+
 ## License
 
 MIT
