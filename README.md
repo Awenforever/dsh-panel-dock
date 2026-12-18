@@ -390,6 +390,7 @@ The dock draws no UI of its own — with no registered card nothing is shown.
 |---|---|---|
 | DeepSeek Harness Desktop | 0.3.0-rc.2 | **Verified** on invictus live (A/B round-trip, hover tab, panel hide/show, deck, light/dark; console 0 errors). |
 | DeepSeek Harness Desktop | 0.3.0-rc.3 | **Verified** through real TokenWorks 0.3.3 (same bundled DSH rc.3): A → B → A round-trip, cards keep state, console 0 errors, no rc.3 `RangeError` with Codex Advisor 0.11.17. |
+| DeepSeek Harness Desktop | 0.3.0-rc.4 | **Verified** on valentines (DSH 0.3.0-rc.4, commit 63fc956; 2026-12-18, Web profile): `boot 0.3.0-rc.4`, panel-dock 1.2.1 `styleSupported()=true`, A → B → A round-trip with hover-revealed tab and gradient dividers; cards stay connected; no plugin console errors. Static diff rc.3→rc.4 of the host `dsh-client-ui-session-panel` package differs only in `package.json` version (contract markers unchanged). |
 | TokenWorks (词元工坊) | 0.3.3 (DSH 0.3.0-rc.3, commit 181d685) | **Verified with an overlay-panel caveat**: in the real app (profile `desktop`, window 1280×820) open a conversation, then open the host 会话面板 toggle (overlay, 280px). Style A shows the right band under the panel's 环境 section; clicking the lowest card's up tab moves the three cards into the host section titled 插件 (flat rows, hover wash, `padding: 7px 6px`); the down tab moves them back to A. While the host session panel is closed the band is hidden by the panel-feature rule — open 会话面板 to show the dock. |
 | DeepSeek Harness Desktop | 0.2.x | Not re-verified on 1.2.1 (declared in `engines.dsh`; older-host runtime regression still open). |
 | TokenWorks | ≤ 0.3.2 | Not re-verified on 1.2.1 (earlier 1.1.x smoke only). |
@@ -402,6 +403,22 @@ renderer `window.__DSH_BOOT__.release = { version: "0.3.0-rc.3", commit: "181d68
 connected across A → B → A. The host session panel in this TokenWorks build is an overlay that
 starts closed; the A band appears once it is opened. TokenWorks `≤ 0.3.2` is not covered by the
 1.2.1 run.
+
+DSH 0.3.0-rc.4 evidence (2026-12-18, `valentines`, DSH `0.3.0-rc.4` installed, Web profile):
+`window.__DSH_BOOT__.release = { version: "0.3.0-rc.4", commit: "63fc956" }`;
+`window.__dshPanelDock.version = "1.2.1"`, `styleSupported() = true`; three cards
+(`ustc-quota`, `loci-memory`, `codex-advisor`) placed right for the check. A: docked session panel
+(`data-session-panel="docked"`, 300px) + right band, frames `padding: 10px 9px 8px`; hovering the
+lowest card reveals the up tab (bottom edge flush, `bottomAlignDelta 0`, `pointer-events:auto`).
+Click up → B: section titled `插件`, three flat rows `padding: 7px 6px`, `gap: 2px`, transparent
+background, gradient `::before` separators rendered; clicking down → A restores the band and the
+three React cells stay connected throughout. Plugin console had no errors (only one transient
+`[connection] generation is still not ready after 3000ms` warning during cold start). The same
+rc.4 exe was also checked against the valentines combo profile (21 bundles, panel-dock 1.2.1):
+boot rc.4, dock version 1.2.1, three panels registered. `@deepseek-ai/dsh-client-ui-session-panel`
+npm tarballs for rc.3 vs rc.4 differ only in `package.json` version; the slot markers
+(`conversation.session.panel.section`, `data-session-panel-section`, `data-session-panel-toggle`)
+are unchanged. No rc.4-specific code change was needed.
 
 ## License
 
