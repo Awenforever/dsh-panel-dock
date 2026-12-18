@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.2.1'
+    const VERSION = '1.2.2'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     // Dock style (A = side band, B = a section inside the host session panel). Stored beside
@@ -2414,21 +2414,26 @@ window.__ModuleLoader__.load({
       '[data-panel-dock-b] [data-panel-dock-frame]:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(15,23,42,.045)) !important;}',
       '[data-panel-dock-b] [data-panel-dock-frame][data-pd-dark]{background:transparent !important;border-color:transparent !important;box-shadow:none !important;}',
       '[data-panel-dock-b] [data-panel-dock-frame][data-pd-dark]:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(255,255,255,.06)) !important;}',
-      // ---- style quick-switch tab (1.2.0) ----
-      // A React child of the frame that owns the lowest right-side card. At rest it sits
-      // just below that card's bottom edge, invisible (opacity 0, pointer-events none).
-      // Hovering the card — or focusing its button via keyboard — slides it up 160ms until
-      // its bottom edge is flush with the card's bottom (bottom:0). It deliberately overlays
-      // the card's bottom 18px directly (no extra blank band is reserved; frame padding is the
-      // same as every other card). The deck hides it while stacked
-      // (no lowest-card row); touch hosts keep it visible because there is no hover.
-      '[data-panel-dock-frame] > [data-panel-dock-style-toggle]{position:absolute;left:50%;bottom:0;z-index:6;display:inline-flex;align-items:center;justify-content:center;width:44px;height:18px;padding:0;margin:0;box-sizing:border-box;border:1px solid var(--pd-card-border,var(--dsw-alias-border-l1,rgba(15,23,42,.12)));border-bottom:0;border-radius:9px 9px 0 0;background:var(--pd-card-bg,#fff);color:var(--pd-card-muted,var(--dsw-alias-label-secondary,#6b7280));box-shadow:0 -1px 5px rgba(15,23,42,.10);cursor:pointer;transform:translate(-50%,100%);opacity:0;pointer-events:none;outline:none;transition:transform 160ms cubic-bezier(.4,0,.2,1),opacity 120ms ease,color 140ms ease,border-color 140ms ease;}',
-      '[data-panel-dock-frame]:hover > [data-panel-dock-style-toggle],[data-panel-dock-frame]:focus-within > [data-panel-dock-style-toggle],[data-panel-dock-frame] > [data-panel-dock-style-toggle]:focus-visible{transform:translate(-50%,0);opacity:1;pointer-events:auto;}',
+      // ---- style quick-switch tab (1.2.0; scroll-overflow fix 1.2.2) ----
+      // A React child of the frame that owns the lowest right-side card. Its box always stays
+      // inside the card's bottom 18px seat (bottom:0, transform only centres it horizontally).
+      // At rest it is clipped away (clip-path inset(100% 0 0 0), opacity 0, pointer-events none).
+      // 1.2.0-1.2.1 translated the hidden tab below the card bottom (translateY(100%)); that
+      // protruding box stayed in the scrollable overflow area and, when the dock section was the
+      // last section in the host's scrollable session panel, produced a spurious vertical
+      // scrollbar. Clipping in place removes the overflow the vertical scrollbar came from.
+      // Hovering the card — or focusing the button via keyboard — reveals it bottom-up over
+      // 160ms (clip-path animates to inset(-8px 0 0 0), keeping the small top shadow visible).
+      // It deliberately overlays the card's bottom 18px directly (no extra blank band is
+      // reserved; frame padding is the same as every other card). The deck hides it while
+      // stacked (no lowest-card row); touch hosts keep it visible because there is no hover.
+      '[data-panel-dock-frame] > [data-panel-dock-style-toggle]{position:absolute;left:50%;bottom:0;z-index:6;display:inline-flex;align-items:center;justify-content:center;width:44px;height:18px;padding:0;margin:0;box-sizing:border-box;border:1px solid var(--pd-card-border,var(--dsw-alias-border-l1,rgba(15,23,42,.12)));border-bottom:0;border-radius:9px 9px 0 0;background:var(--pd-card-bg,#fff);color:var(--pd-card-muted,var(--dsw-alias-label-secondary,#6b7280));box-shadow:0 -1px 5px rgba(15,23,42,.10);cursor:pointer;transform:translate(-50%,0);clip-path:inset(100% 0 0 0);opacity:0;pointer-events:none;outline:none;transition:clip-path 160ms cubic-bezier(.4,0,.2,1),opacity 120ms ease,color 140ms ease,border-color 140ms ease;}',
+      '[data-panel-dock-frame]:hover > [data-panel-dock-style-toggle],[data-panel-dock-frame]:focus-within > [data-panel-dock-style-toggle],[data-panel-dock-frame] > [data-panel-dock-style-toggle]:focus-visible{transform:translate(-50%,0);clip-path:inset(-8px 0 0 0);opacity:1;pointer-events:auto;}',
       '[data-panel-dock-frame] > [data-panel-dock-style-toggle]:hover{color:var(--pd-card-fg,var(--dsw-alias-label-primary,#111827));border-color:var(--pd-card-accent,var(--dsw-alias-brand-primary,#2563eb));}',
       '[data-panel-dock-frame] > [data-panel-dock-style-toggle]:focus-visible{outline:2px solid var(--pd-card-accent,var(--dsw-alias-brand-primary,#2563eb));outline-offset:-2px;border-color:var(--pd-card-accent,var(--dsw-alias-brand-primary,#2563eb));color:var(--pd-card-fg,var(--dsw-alias-label-primary,#111827));}',
       '[data-panel-dock-frame] > [data-panel-dock-style-toggle] svg{display:block;width:14px;height:14px;pointer-events:none;}',
       '[data-panel-dock-strip][data-panel-dock-deck] [data-panel-dock-style-toggle]{display:none}',
-      '@media (hover: none){[data-panel-dock-frame] > [data-panel-dock-style-toggle]{transform:translate(-50%,0);opacity:1;pointer-events:auto;}}',
+      '@media (hover: none){[data-panel-dock-frame] > [data-panel-dock-style-toggle]{transform:translate(-50%,0);clip-path:inset(-8px 0 0 0);opacity:1;pointer-events:auto;}}',
       '@media (prefers-reduced-motion: reduce){[data-panel-dock-frame] > [data-panel-dock-style-toggle]{transition:none;}}',
     ].join('')
     function apply(ctx) {

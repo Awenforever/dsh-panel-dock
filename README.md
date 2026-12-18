@@ -103,12 +103,16 @@ dock.subscribe(fn)      // fires on style changes too
 ### Quick switch on the card stack
 
 A small dock-owned arrow tab lives in the frame of the **lowest right-side card**. It is not
-visible at rest: it sits just below that card's bottom edge (`opacity:0`, translated down by its
-own height). When the pointer hovers that card — or the tab receives keyboard focus — it slides up
-(160ms, `cubic-bezier(.4,0,.2,1)`) until **its bottom edge is flush with the card's bottom edge**
-(`bottom:0`) and fades in; leaving hides it again. It deliberately overlays the card's bottom 18px
-directly: **no extra blank band is reserved** and the frame keeps the same padding as every other
-card.
+visible at rest: its box keeps its seat inside the card's bottom 18px (`bottom:0`) and is clipped
+away (`clip-path:inset(100% 0 0 0)`, `opacity:0`, `pointer-events:none`). The resting box never
+extends below the card, so it adds nothing to the host panel's scrollable overflow (1.2.0–1.2.1
+translated the hidden tab below the card, which could produce a spurious vertical scrollbar when
+the dock section was the last section in the scrollable session panel). When the pointer hovers
+that card — or the tab receives keyboard focus — it reveals upward over 160ms
+(`cubic-bezier(.4,0,.2,1)`, clip-path to `inset(-8px 0 0 0)`) with **its bottom edge flush with
+the card's bottom edge** (`bottom:0`) and fades in; leaving hides it again. It deliberately
+overlays the card's bottom 18px directly: **no extra blank band is reserved** and the frame keeps
+the same padding as every other card.
 
 - In **A** it points **up** (`data-panel-dock-style-toggle="up"`, title `收进会话面板` /
   "Move into the session panel"). Click: the right-side cards move up into the session panel and
@@ -386,7 +390,7 @@ The dock draws no UI of its own — with no registered card nothing is shown.
 
 ### Supported hosts
 
-| Host | Version | Status (dsh-panel-dock 1.2.1) |
+| Host | Version | Status (dsh-panel-dock 1.2.1; 1.2.2 is a CSS-only tab-clipping fix for the hidden-tab scroll overflow) |
 |---|---|---|
 | DeepSeek Harness Desktop | 0.3.0-rc.2 | **Verified** on invictus live (A/B round-trip, hover tab, panel hide/show, deck, light/dark; console 0 errors). |
 | DeepSeek Harness Desktop | 0.3.0-rc.3 | **Verified** through real TokenWorks 0.3.3 (same bundled DSH rc.3): A → B → A round-trip, cards keep state, console 0 errors, no rc.3 `RangeError` with Codex Advisor 0.11.17. |

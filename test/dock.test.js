@@ -230,9 +230,17 @@ test('style B: dock cards as a host session-panel section, with an A/B switch (1
   assert.match(src, /btnToPanel: 'Move into the session panel', btnToBand: 'Move back to the right band'/);
   assert.doesNotMatch(src, /ensureStyleToggle|styleToggleOf/);
   assert.match(src, /\[data-panel-dock-frame\] > \[data-panel-dock-style-toggle\]\{position:absolute;left:50%;bottom:0;/);
-  assert.match(src, /transform:translate\(-50%,100%\);opacity:0;pointer-events:none;/);
+  // 1.2.2: the resting tab stays inside the card's bottom seat and is clipped in place
+  // (clip-path), never translated below the frame (that protruding box caused a spurious
+  // vertical scrollbar in the host's scrollable session panel when the dock was last).
+  assert.doesNotMatch(src, /cursor:pointer;transform:translate\(-50%,100%\)/);
+  assert.doesNotMatch(src, /\{transform:translate\(-50%,0\);opacity:1;pointer-events:auto;\}/);
+  assert.match(src, /transform:translate\(-50%,0\);clip-path:inset\(100% 0 0 0\);opacity:0;pointer-events:none;/);
+  assert.match(src, /transition:clip-path 160ms cubic-bezier\(\.4,0,\.2,1\),opacity 120ms ease/);
   assert.match(src, /\[data-panel-dock-frame\]:hover > \[data-panel-dock-style-toggle\],\[data-panel-dock-frame\]:focus-within > \[data-panel-dock-style-toggle\]/);
-  assert.match(src, /\{transform:translate\(-50%,0\);opacity:1;pointer-events:auto;\}/);
+  assert.match(src, /\{transform:translate\(-50%,0\);clip-path:inset\(-8px 0 0 0\);opacity:1;pointer-events:auto;\}/);
+  assert.match(src, /@media \(hover: none\)\{\[data-panel-dock-frame\] > \[data-panel-dock-style-toggle\]\{transform:translate\(-50%,0\);clip-path:inset\(-8px 0 0 0\);opacity:1;pointer-events:auto;\}\}/);
+  assert.match(src, /1\.2\.0-1\.2\.1 translated the hidden tab below the card bottom/);
   assert.match(src, /\[data-panel-dock-strip\]\[data-panel-dock-deck\] \[data-panel-dock-style-toggle\]\{display:none\}/);
   // 1.2.1: no reserved blank band; the tab overlays the card bottom directly; B title is 插件/Plugins;
   // adjacent B rows use a quieter centered short gradient-faded line (not the host's full-width
