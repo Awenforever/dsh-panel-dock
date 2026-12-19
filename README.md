@@ -69,14 +69,18 @@ fallback invisible when things are healthy and discoverable when they are not.
 
 ## What it is not
 
-It is a slot negotiation layer, not a feature the user operates. It registers no navigation entry,
-no dialog and no keyboard shortcut — nearly every affordance on screen belongs to the cards.
-There is no dock window to open, close, widen or collapse. The dock owns exactly two small
-controls for its own style: a transient arrow tab that slides in from the bottom edge of the
-lowest right-side card on hover (see "Quick switch on the card stack" below) and its settings page
-(**Settings → Panel dock**, reached from the account menu → Settings). In B style the host also
-renders one dock-owned section ("Plugins"; section title `插件` in Chinese) inside its own session
-panel; that section exists only while at least one right-side card does.
+It is primarily a slot negotiation layer, not a feature the user operates. It registers no
+primary navigation entry, dialog or keyboard shortcut — nearly every affordance on screen belongs
+to the cards. There is no dock window to open, close, widen or collapse. The dock owns exactly two
+small surfaces for its own layout: a transient arrow tab at the bottom edge of the lowest
+right-side card on hover (see "Quick switch on the card stack" below) and its settings section
+(**Settings → Panel dock**, reached from the account menu → Settings). The settings section is the
+durable global fallback, not a control panel for every card: it owns only the dock style (A/B),
+the degraded notice when a saved B cannot run on this host, and one list of every registered card
+with a universal left/right control. It carries no card-specific settings and no language picker —
+all copy comes from the host-bound zh/en dictionaries and follows the host language live. In B
+style the host also renders one dock-owned section ("Plugins"; section title `插件` in Chinese)
+inside its own session panel; that section exists only while at least one right-side card does.
 
 ## Dock styles
 
@@ -85,8 +89,8 @@ preference are orthogonal to the style and keep working unchanged in both.
 
 | Style | Where right-side cards render | Notes |
 |---|---|---|
-| **A — right band** (default) | the floating band beside the conversation (`shell.overlay`), sinking under the host session panel when one exists | all behaviour shipped through 1.0.x |
-| **B — session panel section** | one draggable, foldable section inside the host's own session panel (`conversation.session.panel.section`, DSH 0.3.0+; titled `插件` / "Plugins") | the host owns title, fold arrow, drag reorder and scrolling; the dock frames become **flat host-native panel rows** (transparent, 6px inset like the host's rows, `--dsw-radius-sm`, hover wash `--dsw-alias-interactive-bg-hover`, no border/shadow/box) instead of boxed cards; adjacent rows are separated by a quieter intra-section divider — a short centered line whose two ends fade out (56% wide, gradient through `--dsw-alias-border-l2`), distinct from the host's full-width inter-section hairline |
+| **A — floating rail / right band** (default) | the floating band beside the conversation (`shell.overlay`), sinking under the host session panel when one exists | all behaviour shipped through 1.0.x |
+| **B — inside the session panel / section** | one draggable, foldable section inside the host's own session panel (`conversation.session.panel.section`, DSH 0.3.0+; titled `插件` / "Plugins") | the host owns title, fold arrow, drag reorder and scrolling; the dock frames become **flat host-native panel rows** (transparent, 6px inset like the host's rows, `--dsw-radius-sm`, hover wash `--dsw-alias-interactive-bg-hover`, no border/shadow/box) instead of boxed cards; adjacent rows are separated by a quieter intra-section divider — a short centered line whose two ends fade out (56% wide, gradient through `--dsw-alias-border-l2`), distinct from the host's full-width inter-section hairline |
 
 Switch in **Settings → Panel dock** (the sidebar account menu → Settings → 面板停靠). The choice
 applies immediately, is remembered in `localStorage["dsh.panel-dock.style.v1"]` (`"a"` or `"b"`),
@@ -99,6 +103,38 @@ dock.setStyle('b')      // persist a preference; returns the effective style
 dock.toggleStyle()      // flip A <-> B
 dock.subscribe(fn)      // fires on style changes too
 ```
+
+### Settings → Panel dock (1.3.0)
+
+The settings section is deliberately small and has three layers:
+
+1. **Dock style** — two option cards named in plain language, each with a tiny wireframe preview
+   (not a screenshot): **右侧悬浮栏 / Floating rail** (style A) and **收进会话面板 / Inside the
+   session panel** (style B). The previews show the actual difference: A draws the chat plus a
+   floating column of cards; B draws the host session panel with its `环境` and `插件` sections as
+   flat rows. Selecting a card applies and persists immediately; there is no save button and no
+   redundant "currently in effect" line in the normal case.
+2. **Exception states only** — if B is unavailable on this host the B option is disabled and its
+   description says why. If the saved preference is B but the current host cannot run it, a single
+   notice explains that cards are temporarily on the floating rail while the preference is kept.
+3. **Card placement** — every registered card (registry order) with its title, its actual
+   destination under the current style (`左侧边栏` / `右侧悬浮栏` / `会话面板 ·「插件」分区`) and a
+   universal `左侧 | 右侧` segmented control per row. The control calls the same `setSide()` used by
+   cards, so it works even while B's host session panel is closed or every card sits on the left;
+   under B a note reminds that right-side cards show/hide with the host panel. A quiet
+   "恢复默认布局 / Restore default layout" link appears only when the layout differs from the
+   defaults; it clears saved side overrides and returns the style preference to A. The footer shows
+   the dock version.
+
+All copy is registered through the host locale (`ctx.locale.register(NS, { zh, en })`) and rendered
+with the bound `T()`. There is **no language button, no language preference and no extra storage
+key**: switching the host language re-renders the section heading, option names, preview labels,
+card statuses, buttons' accessible labels and notices immediately. Card titles come from the
+registry, so their language is the card owner's responsibility.
+
+The page is not a place for per-card content settings: dock owns only placement (style + side),
+availability/fallback state and restore-default. Thresholds, credentials, refresh intervals and
+other card options stay with each card owner.
 
 ### Quick switch on the card stack
 
@@ -118,7 +154,7 @@ the same padding as every other card.
   "Move into the session panel"). Click: the right-side cards move up into the session panel and
   the style becomes B.
 - In **B** the same tab sits at the bottom of the last card inside the section and flips **down**
-  (`data-panel-dock-style-toggle="down"`, title `放回右侧带` / "Move back to the right band").
+  (`data-panel-dock-style-toggle="down"`, title `放回右侧悬浮栏` / "Move back to the floating rail").
   Click: the right-side cards come back out to the right band and the style becomes A.
 - It is a React-rendered native `<button>` with an SVG chevron inside the card frame (not an
   extra element in the stack column), so moving cards between A and B still never remounts them.
@@ -147,8 +183,9 @@ the same padding as every other card.
   cards. B has no deck/stacked mode (that affordance belongs to the band); entering B clears any
   deck inline styles from the cells.
 - **Compatibility.** B is offered only when the host declares `conversation.session.panel.section`
-  and is a session-panel build (DSH 0.3+). On older hosts (0.2.x) the settings option is disabled,
-  `style()` reports `'a'`, and a stored `'b'` preference is kept but ignored without breaking A.
+  and is a session-panel build (DSH 0.3+). On older hosts (0.2.x) the settings option is disabled
+  with a reason, `style()` reports `'a'`, and a stored `'b'` preference is kept but ignored without
+  breaking A; the settings page shows the degraded notice whenever that fallback is active.
   Card plugins need no changes: `define`, `has`, `getSide`, `setSide`, `toggleSide`, `panel(s)`,
   `CardShell` and the `dsh-panel-dock-ready/gone` events are unchanged.
 - **Order.** The section is registered with `order: 50`, after the built-in Environment section
@@ -361,6 +398,11 @@ register()
 unreadable storage are ignored, so a cleared or private-mode profile just falls back to the
 definition defaults.
 
+`localStorage["dsh.panel-dock.style.v1"] = "a" | "b"` holds the dock style preference. The settings
+page's "Restore default layout" clears the saved `sides` overrides (writing `{ sides: {} }`) and
+removes the style key, so every card returns to its registered default side and the dock to A.
+The dock stores no language preference; locale is entirely the host's.
+
 ## Install
 
 The bundle is published on npm as `dsh-panel-dock` (`dist-tags.latest`). Install it through DSH's
@@ -386,11 +428,12 @@ installed from a tarball has to be replaced through that path as usual.
 
 Published as `dsh-panel-dock` on npm. Companion cards shipping a dock integration:
 `dsh-ustc-quota` (`ustc-quota`), `dsh-loci` (`loci-memory`), `dsh-codex-advisor` (`codex-advisor`).
-The dock draws no UI of its own — with no registered card nothing is shown.
+On the conversation surface the dock draws no UI of its own — with no registered card nothing is
+shown there; its one dock-owned page is the Settings → Panel dock section described above.
 
 ### Supported hosts
 
-| Host | Version | Status (dsh-panel-dock 1.2.1; 1.2.2 is a CSS-only tab-clipping fix for the hidden-tab scroll overflow) |
+| Host | Version | Status (dsh-panel-dock 1.3.0: host rendering rows verified on 1.2.1–1.2.2; settings page redesign + host-locale following verified on 1.3.0 rc.4) |
 |---|---|---|
 | DeepSeek Harness Desktop | 0.3.0-rc.2 | **Verified** on invictus live (A/B round-trip, hover tab, panel hide/show, deck, light/dark; console 0 errors). |
 | DeepSeek Harness Desktop | 0.3.0-rc.3 | **Verified** through real TokenWorks 0.3.3 (same bundled DSH rc.3): A → B → A round-trip, cards keep state, console 0 errors, no rc.3 `RangeError` with Codex Advisor 0.11.17. |
@@ -423,6 +466,25 @@ boot rc.4, dock version 1.2.1, three panels registered. `@deepseek-ai/dsh-client
 npm tarballs for rc.3 vs rc.4 differ only in `package.json` version; the slot markers
 (`conversation.session.panel.section`, `data-session-panel-section`, `data-session-panel-toggle`)
 are unchanged. No rc.4-specific code change was needed.
+
+dsh-panel-dock 1.3.0 settings evidence (2026-12-19, `valentines` DSH 0.3.0-rc.4 + invictus local
+hover-capable headless Edge over SSH, 1656×1050 light; `dockb` scratch profile with one
+`ustc-quota` card): Settings → 面板停靠 renders the heading, lead, two side-by-side option cards
+(`277px 277px` at 564px content width; 251×94 wireframe previews) and the Card placement list;
+root `scrollWidth == clientWidth == 564`, `scrollHeight == clientHeight == 476` (no overflow).
+Real clicks: choose B → `dock.style() === 'b'`, B card active, summary `右侧 0 · 左侧 1`,
+"恢复默认布局" appears; move USTC to right → status `会话面板 ·「插件」分区`, summary `右侧 1 · 左侧 0`,
+B note appears; choose A → status `右侧悬浮栏`, note disappears; restore defaults → A + card back
+left + restore link gone. Simulated unsupported host (saved B, `styleSupported() === false`):
+B option disabled at opacity .55 with the "当前宿主没有可用的会话面板…" reason and the amber
+degraded notice explains that cards stay on the floating rail while the B preference is kept;
+restoring support clears both. Host language switch 中文 → English immediately re-renders the
+section without reload: `html lang=en`, heading `Panel dock`, option names/tag/descriptions,
+preview labels (`Chat`, `Environment`, `Plugins`), quick-switch hint, counts, card status, button
+labels and aria labels all English; no dock language key exists in localStorage. Card titles stay
+as registered by their owner (the old USTC 3.9.2 tarball in that scratch profile still registers
+its title in Chinese). The visual evidence is in the project scratch folder (`rc23-settings-01.png`,
+`rc23-settings-b-right.png`, `rc23-settings-degraded.png`, `rc23-settings-en.png`).
 
 ## License
 

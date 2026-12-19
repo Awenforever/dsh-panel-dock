@@ -226,8 +226,55 @@ test('style B: dock cards as a host session-panel section, with an A/B switch (1
   assert.match(src, /if \(panelMode\) return 'down'/);
   assert.match(src, /return inBand \? 'up' : null/);
   assert.match(src, /renderPanel\(panel, toggleFor\(panel\)\)/);
-  assert.match(src, /btnToPanel: '收进会话面板', btnToBand: '放回右侧带'/);
-  assert.match(src, /btnToPanel: 'Move into the session panel', btnToBand: 'Move back to the right band'/);
+  assert.match(src, /btnToPanel: '收进会话面板', btnToBand: '放回右侧悬浮栏'/);
+  assert.match(src, /btnToPanel: 'Move into the session panel', btnToBand: 'Move back to the floating rail'/);
+  // 1.3.0 settings page: plain-language style cards with wireframe previews, degraded-state
+  // banner only when saved B cannot run, a universal Card placement list with per-card
+  // left/right controls, restore-default link, and host-locale zh/en copy with no language picker.
+  assert.match(src, /function DockSettings\(\) \{\r?\n\s+const listed = useRegistry\(\)/);
+  assert.match(src, /const degraded = pref === 'b' && !avail/);
+  assert.match(src, /settingsLead: '决定右侧卡片住在哪里；左侧卡片和每张卡的左右偏好独立。'/);
+  assert.match(src, /settingsLead: 'Choose where right-side cards live\. Left-side cards and each card/);
+  assert.match(src, /dockStyleLabel: '停靠方式'/);
+  assert.match(src, /modeA: '右侧悬浮栏', modeATag: '样式 A'/);
+  assert.match(src, /modeB: '收进会话面板', modeBTag: '样式 B'/);
+  assert.match(src, /degradedB: '已保存「收进会话面板」，但当前宿主不支持会话面板，暂按「右侧悬浮栏」显示；你的偏好已保留。'/);
+  assert.match(src, /modeA: 'Floating rail', modeATag: 'Style A'/);
+  assert.match(src, /modeB: 'Inside the session panel', modeBTag: 'Style B'/);
+  assert.match(src, /cardsLabel: '卡片位置', cardsCount: '右侧 \{right\} · 左侧 \{left\}'/);
+  assert.match(src, /cardsLabel: 'Card placement', cardsCount: '\{right\} right · \{left\} left'/);
+  assert.match(src, /cardOnLeft: '左侧边栏'/);
+  assert.match(src, /cardInRailA: '右侧悬浮栏'/);
+  assert.match(src, /cardInPanelB: '会话面板 ·「插件」分区'/);
+  assert.match(src, /cardsNoteB: '右侧卡片会随宿主会话面板一起显示或隐藏；关闭面板时仍可在这里调整位置。'/);
+  assert.match(src, /restoreDefaults: '恢复默认布局'/);
+  assert.match(src, /previewChat: '对话', previewEnv: '环境', previewPlugins: '插件'/);
+  assert.match(src, /previewChat: 'Chat', previewEnv: 'Environment', previewPlugins: 'Plugins'/);
+  assert.match(src, /quickSwitchHint: '快捷切换：鼠标停在最低的右侧卡片上，底部会出现向上\/向下箭头。'/);
+  assert.match(src, /'data-panel-dock-settings': ''/);
+  assert.match(src, /role: 'radiogroup', 'aria-label': T\('dockStyleLabel'\)/);
+  assert.match(src, /gridTemplateColumns: 'repeat\(auto-fit,minmax\(220px,1fr\)\)'/);
+  assert.match(src, /'data-panel-dock-preview': 'a'/);
+  assert.match(src, /'data-panel-dock-preview': 'b'/);
+  assert.match(src, /role: 'status', 'data-panel-dock-degraded': ''/);
+  assert.match(src, /T\('degradedB'\)/);
+  assert.match(src, /degradedBanner/);
+  assert.match(src, /listed\.map\(\(p, i\) => h\('div', \{/);
+  assert.match(src, /'data-panel-dock-card-row': p\.id/);
+  assert.match(src, /'data-panel-dock-card-side': value/);
+  assert.match(src, /onClick: \(\) => \{ if \(!active\) setSide\(p\.id, value\) \}/);
+  assert.match(src, /T\('cardsCount'\)\.replace\('\{right\}', String\(rightCount\)\)\.replace\('\{left\}', String\(leftCount\)\)/);
+  assert.match(src, /current === 'b' && rightCount > 0/);
+  assert.match(src, /T\('cardsNoteB'\)/);
+  assert.match(src, /'data-panel-dock-restore-defaults': '', onClick: \(\) => resetLayoutDefaults\(\)/);
+  assert.match(src, /function resetLayoutDefaults\(\) \{\r?\n\s+writeSides\(\{\}\)\r?\n\s+try \{ window\.localStorage\.removeItem\(STYLE_KEY\) \} catch \{\}\r?\n\s+emit\(\)/);
+  assert.match(src, /maxWidth: 720/);
+  assert.doesNotMatch(src, /data-panel-dock-style-current/);
+  assert.doesNotMatch(src, /T\('currentMode'\)/);
+  assert.doesNotMatch(src, /settingsIntro/);
+  // No language picker / language persistence of our own: only the host-bound zh/en dictionaries.
+  assert.match(src, /ctx\.locale\.register\(NS, \{ zh, en \}\)/);
+  assert.doesNotMatch(src, /localStorage\.(getItem|setItem)\([^)]*(lang|locale)/i);
   assert.doesNotMatch(src, /ensureStyleToggle|styleToggleOf/);
   assert.match(src, /\[data-panel-dock-frame\] > \[data-panel-dock-style-toggle\]\{position:absolute;left:50%;bottom:0;/);
   // 1.2.2: the resting tab stays inside the card's bottom seat and is clipped in place

@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.2.2'
+    const VERSION = '1.3.0'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     // Dock style (A = side band, B = a section inside the host session panel). Stored beside
@@ -78,23 +78,49 @@ window.__ModuleLoader__.load({
     const zh = { bandUnavailable: '此页无对话区',
       empty: '暂无面板', toLeft: '移到左侧', toRight: '移到右侧', cardCrashed: '渲染失败（已隔离）',
       sectionTitle: '插件', settingsTitle: '面板停靠',
-      settingsIntro: '选择卡片的停靠风格。切换立即生效并被记住；每张卡片的左右偏好不受影响。',
-      modeA: '右侧带 · A', modeADesc: '卡片浮在对话右侧的窄带里；有宿主会话面板时自动沉到面板下方。左侧卡片不变。',
-      modeB: '会话面板分栏 · B', modeBDesc: '右侧卡片作为一个分栏放进宿主的会话面板里；面板关闭时它们随面板隐藏。左侧卡片不变。',
-      modeBUnsupported: '当前宿主没有会话面板，B 不可用。', currentMode: '当前生效：{mode}',
-      toBand: '切回右侧带（A）',
-      btnToPanel: '收进会话面板', btnToBand: '放回右侧带',
+      settingsLead: '决定右侧卡片住在哪里；左侧卡片和每张卡的左右偏好独立。',
+      dockStyleLabel: '停靠方式',
+      modeA: '右侧悬浮栏', modeATag: '样式 A',
+      modeADesc: '卡片浮在对话右边，始终可见；打开宿主会话面板时自动让到面板下方。',
+      modeB: '收进会话面板', modeBTag: '样式 B',
+      modeBDesc: '卡片作为「插件」分区并入右侧会话面板，跟随面板一起显示或隐藏。',
+      modeBUnsupported: '当前宿主没有可用的会话面板，暂时无法收进会话面板。',
+      degradedB: '已保存「收进会话面板」，但当前宿主不支持会话面板，暂按「右侧悬浮栏」显示；你的偏好已保留。',
+      quickSwitchHint: '快捷切换：鼠标停在最低的右侧卡片上，底部会出现向上/向下箭头。',
+      previewChat: '对话', previewEnv: '环境', previewPlugins: '插件',
+      cardsLabel: '卡片位置', cardsCount: '右侧 {right} · 左侧 {left}', cardsEmpty: '还没有已注册的面板卡片。',
+      cardOnLeft: '左侧边栏',
+      cardInRailA: '右侧悬浮栏',
+      cardInPanelB: '会话面板 ·「插件」分区',
+      cardsNoteB: '右侧卡片会随宿主会话面板一起显示或隐藏；关闭面板时仍可在这里调整位置。',
+      sideLeftChoice: '左侧', sideRightChoice: '右侧',
+      restoreDefaults: '恢复默认布局',
+      toBand: '切回右侧悬浮栏（A）',
+      btnToPanel: '收进会话面板', btnToBand: '放回右侧悬浮栏',
     }
     const en = { bandUnavailable: 'No conversation on this page',
       empty: 'No panels yet', toLeft: 'Move to the left panel', toRight: 'Move to the right panel',
       cardCrashed: 'failed to render (isolated)',
       sectionTitle: 'Plugins', settingsTitle: 'Panel dock',
-      settingsIntro: 'Choose where docked cards live. The switch applies immediately and is remembered; each card keeps its left/right preference.',
-      modeA: 'Right band · A', modeADesc: 'Cards sit in a narrow column to the right of the conversation; they sink under the host session panel when there is one. Left-side cards are unchanged.',
-      modeB: 'Session panel section · B', modeBDesc: 'Right-side cards become one section inside the host session panel; they hide with the panel when it is closed. Left-side cards are unchanged.',
-      modeBUnsupported: 'This host has no session panel, so B is unavailable.', currentMode: 'In effect: {mode}',
-      toBand: 'Switch back to right band (A)',
-      btnToPanel: 'Move into the session panel', btnToBand: 'Move back to the right band',
+      settingsLead: 'Choose where right-side cards live. Left-side cards and each card\u2019s left/right preference stay independent.',
+      dockStyleLabel: 'Dock style',
+      modeA: 'Floating rail', modeATag: 'Style A',
+      modeADesc: 'Cards float to the right of the conversation and stay visible; when the host session panel opens, they move under it automatically.',
+      modeB: 'Inside the session panel', modeBTag: 'Style B',
+      modeBDesc: 'Cards join the session panel\u2019s Plugins section on the right and show or hide with the panel.',
+      modeBUnsupported: 'This host has no usable session panel, so cards cannot move inside it right now.',
+      degradedB: '\u201cInside the session panel\u201d is saved, but this host has no session panel. Showing cards on the floating rail for now; your preference is kept.',
+      quickSwitchHint: 'Quick switch: hover the lowest right-side card to reveal an up/down arrow at its bottom edge.',
+      previewChat: 'Chat', previewEnv: 'Environment', previewPlugins: 'Plugins',
+      cardsLabel: 'Card placement', cardsCount: '{right} right · {left} left', cardsEmpty: 'No panel cards are registered yet.',
+      cardOnLeft: 'Left sidebar',
+      cardInRailA: 'Floating rail',
+      cardInPanelB: 'Session panel \u00b7 Plugins section',
+      cardsNoteB: 'Right-side cards show or hide with the host session panel; you can still move them here while the panel is closed.',
+      sideLeftChoice: 'Left', sideRightChoice: 'Right',
+      restoreDefaults: 'Restore default layout',
+      toBand: 'Switch back to floating rail (A)',
+      btnToPanel: 'Move into the session panel', btnToBand: 'Move back to the floating rail',
     }
     let T = (key) => key
 
@@ -205,6 +231,13 @@ window.__ModuleLoader__.load({
     }
     function toggleStyle() {
       return setStyle(effectiveStyle() === 'b' ? 'a' : 'b')
+    }
+    // Settings > Restore default layout: drop every saved side override and the saved
+    // style preference, so each card returns to its declared side and the dock to A.
+    function resetLayoutDefaults() {
+      writeSides({})
+      try { window.localStorage.removeItem(STYLE_KEY) } catch {}
+      emit()
     }
 
     function define(definition) {
@@ -2139,15 +2172,59 @@ window.__ModuleLoader__.load({
       return h('div', { 'data-panel-dock-b': '', ref })
     }
 
-    // Settings page (settings.section list): the one surface that owns the style switch.
-    // The dock stays out of the conversation chrome; this page is linked from Settings and
-    // from the dock's bundle row in Plugins.
+    // Settings page (settings.section list): the durable, global home of the dock layout.
+    // 1.3.0 turns it from a bare A/B pair into three things a user can actually act on:
+    //   - dock style, as two plain-language option cards with tiny wireframe previews;
+    //   - a degraded-state notice only when a saved B cannot run on this host;
+    //   - a Card placement list covering every registered card, with one universal
+    //     left/right control per card (works even while B's host panel is closed).
+    // Every string goes through T() -> ctx.locale (zh/en), so the page follows the host
+    // language with no language picker and no language preference of its own.
     function DockSettings() {
-      useRegistry()
+      const listed = useRegistry()
       const pref = readStylePreference()
       const current = effectiveStyle()
       const avail = styleAvailable()
-      const option = (value, title, desc, disabled) => {
+      const degraded = pref === 'b' && !avail
+      const primary = 'var(--dsw-alias-label-primary, rgba(15,23,42,.9))'
+      const secondary = 'var(--dsw-alias-label-secondary, rgba(15,23,42,.6))'
+      const tertiary = 'var(--dsw-alias-label-tertiary, rgba(15,23,42,.45))'
+      const line = 'var(--dsw-alias-border-l1, rgba(15,23,42,.12))'
+      const surface = 'var(--dsw-alias-bg-layer-1, rgba(255,255,255,.72))'
+      const wash = 'var(--dsw-alias-bg-layer-2, rgba(15,23,42,.06))'
+      const brand = 'var(--dsw-alias-brand-primary, #2563eb)'
+
+      const previewFrame = {
+        display: 'flex', gap: 6, height: 94, width: '100%', padding: 8, boxSizing: 'border-box',
+        borderRadius: 8, background: 'color-mix(in srgb, ' + primary + ' 5%, transparent)',
+        color: 'var(--dsw-alias-label-primary, rgba(15,23,42,.85))', overflow: 'hidden', pointerEvents: 'none',
+      }
+      const previewChat = h('div', {
+        style: { flex: '1 1 auto', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 4, padding: '7px 8px', borderRadius: 6, background: surface, border: '1px solid ' + line },
+      },
+        h('div', { style: { fontSize: 10, lineHeight: '12px', fontWeight: 600, color: tertiary } }, T('previewChat')),
+        h('div', { style: { width: '72%', height: 3, borderRadius: 2, background: 'currentColor', opacity: .14 } }),
+        h('div', { style: { width: '48%', height: 3, borderRadius: 2, background: 'currentColor', opacity: .10 } }),
+      )
+      const preview = (kind) => {
+        if (kind === 'a') {
+          return h('div', { 'data-panel-dock-preview': 'a', 'aria-hidden': true, style: previewFrame }, previewChat,
+            h('div', { style: { flex: '0 0 34%', minWidth: 56, display: 'flex', flexDirection: 'column', gap: 4, padding: '2px 0' } },
+              [0, 1, 2].map((i) => h('div', { key: i, style: { flex: '1 1 0', borderRadius: 5, background: surface, border: '1px solid ' + line, boxShadow: '0 1px 2px rgba(0,0,0,.06)' } }))
+            )
+          )
+        }
+        return h('div', { 'data-panel-dock-preview': 'b', 'aria-hidden': true, style: previewFrame }, previewChat,
+          h('div', { style: { flex: '0 0 40%', minWidth: 74, display: 'flex', flexDirection: 'column', gap: 3, padding: '6px 7px', borderRadius: 6, background: surface, border: '1px solid ' + line } },
+            h('div', { style: { fontSize: 10, lineHeight: '12px', fontWeight: 600, color: tertiary } }, T('previewEnv')),
+            h('div', { style: { width: '78%', height: 4, borderRadius: 2, background: 'currentColor', opacity: .10 } }),
+            h('div', { style: { height: 1, background: line, margin: '2px 0' } }),
+            h('div', { style: { fontSize: 10, lineHeight: '12px', fontWeight: 600, color: tertiary } }, T('previewPlugins')),
+            [.12, .10, .07].map((opacity, i) => h('div', { key: i, style: { width: '100%', height: 7, borderRadius: 3, background: 'currentColor', opacity } }))
+          )
+        )
+      }
+      const option = (value, title, tag, desc, disabled) => {
         const active = current === value && !disabled
         return h('button', {
           key: value,
@@ -2156,36 +2233,132 @@ window.__ModuleLoader__.load({
           'aria-checked': active,
           'data-panel-dock-style-option': value,
           disabled,
-          onClick: () => { setStyle(value) },
+          onClick: () => { if (!disabled) setStyle(value) },
           style: {
-            display: 'flex', alignItems: 'flex-start', gap: 10, width: '100%', textAlign: 'left',
-            padding: '10px 12px', borderRadius: 10, font: 'inherit', cursor: disabled ? 'not-allowed' : 'pointer',
-            color: 'var(--dsw-alias-label-primary, inherit)',
-            border: '1px solid ' + (active ? 'var(--dsw-alias-brand-primary, #2563eb)' : 'var(--dsw-alias-border-l1, rgba(0,0,0,.12))'),
-            background: active ? 'color-mix(in srgb, var(--dsw-alias-brand-primary, #2563eb) 7%, transparent)' : 'transparent',
-            opacity: disabled ? 0.5 : 1,
+            display: 'flex', flexDirection: 'column', alignItems: 'stretch', gap: 9, width: '100%', minWidth: 0,
+            textAlign: 'left', padding: 12, borderRadius: 12, font: 'inherit',
+            cursor: disabled ? 'not-allowed' : 'pointer', color: primary,
+            border: '1px solid ' + (active ? brand : line),
+            background: active ? 'color-mix(in srgb, ' + brand + ' 6%, transparent)' : 'transparent',
+            boxShadow: active ? 'inset 0 0 0 1px ' + brand : 'none',
+            opacity: disabled ? 0.55 : 1,
+            transition: 'border-color 120ms ease, background-color 120ms ease',
           },
         },
-        h('span', {
-          'aria-hidden': true,
-          style: {
-            flex: '0 0 auto', width: 14, height: 14, marginTop: 2, borderRadius: '50%', boxSizing: 'border-box',
-            border: '1.5px solid ' + (active ? 'var(--dsw-alias-brand-primary, #2563eb)' : 'var(--dsw-alias-label-tertiary, rgba(0,0,0,.35))'),
-            background: active ? 'var(--dsw-alias-brand-primary, #2563eb)' : 'transparent',
-            boxShadow: active ? 'inset 0 0 0 2.5px var(--dsw-alias-bg-layer-1, #fff)' : 'none',
-          },
-        }),
-        h('span', { style: { display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 } },
-          h('span', { style: { fontSize: 13, fontWeight: 600, lineHeight: '18px' } }, title),
-          h('span', { style: { fontSize: 12, lineHeight: 1.45, color: 'var(--dsw-alias-label-secondary, rgba(0,0,0,.6))' } }, desc),
-        ))
+        h('div', { style: { display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 } },
+          h('span', {
+            'aria-hidden': true,
+            style: {
+              flex: '0 0 auto', width: 14, height: 14, borderRadius: '50%', boxSizing: 'border-box',
+              border: '1.5px solid ' + (active ? brand : tertiary),
+              background: active ? brand : 'transparent',
+              boxShadow: active ? 'inset 0 0 0 2.5px var(--dsw-alias-bg-layer-1, #fff)' : 'none',
+            },
+          }),
+          h('span', { style: { flex: '1 1 auto', minWidth: 0, fontSize: 13, fontWeight: 600, lineHeight: '18px' } }, title),
+          h('span', { style: { flex: '0 0 auto', fontSize: 10.5, lineHeight: '16px', padding: '1px 7px', borderRadius: 999, border: '1px solid ' + line, color: secondary, whiteSpace: 'nowrap' } }, tag)
+        ),
+        preview(value),
+        h('span', { style: { fontSize: 12, lineHeight: 1.5, color: secondary } }, desc))
       }
-      return h('div', { 'data-panel-dock-settings': '', style: { display: 'flex', flexDirection: 'column', gap: 10, padding: '4px 0', maxWidth: 560 } },
-        h('div', { style: { fontSize: 12, lineHeight: 1.5, color: 'var(--dsw-alias-label-secondary, rgba(0,0,0,.6))' } }, T('settingsIntro')),
-        option('a', T('modeA'), T('modeADesc'), false),
-        option('b', T('modeB'), avail ? T('modeBDesc') : T('modeBUnsupported'), !avail),
-        h('div', { 'data-panel-dock-style-current': current, style: { fontSize: 11.5, lineHeight: 1.4, color: 'var(--dsw-alias-label-tertiary, rgba(0,0,0,.45))' } },
-          T('currentMode').replace('{mode}', current === 'b' ? T('modeB') : T('modeA'))),
+
+      const rightCount = listed.filter((p) => sideOf(p.id, p.side) === 'right').length
+      const leftCount = listed.length - rightCount
+      const hasCustomLayout = pref !== 'a' || listed.some((p) => sideOf(p.id, p.side) !== (p.side === 'right' ? 'right' : 'left'))
+      const cardTitle = (p) => p.title || p.id
+      const statusOf = (p) => {
+        if (sideOf(p.id, p.side) !== 'right') return T('cardOnLeft')
+        return current === 'b' ? T('cardInPanelB') : T('cardInRailA')
+      }
+      const sideChoice = (p, value) => {
+        const active = sideOf(p.id, p.side) === value
+        const label = value === 'left' ? T('sideLeftChoice') : T('sideRightChoice')
+        const action = value === 'left' ? T('toLeft') : T('toRight')
+        return h('button', {
+          key: value,
+          type: 'button',
+          'data-panel-dock-card-side': value,
+          'aria-pressed': active,
+          'aria-label': action + ' — ' + cardTitle(p),
+          title: action,
+          onClick: () => { if (!active) setSide(p.id, value) },
+          style: {
+            appearance: 'none', border: '1px solid ' + (active ? 'var(--dsw-alias-border-l2, rgba(15,23,42,.18))' : 'transparent'),
+            borderRadius: 6, padding: '3px 8px', font: 'inherit', fontSize: 11.5, lineHeight: '16px',
+            fontWeight: active ? 600 : 400, color: active ? primary : secondary,
+            background: active ? wash : 'transparent', cursor: active ? 'default' : 'pointer',
+            whiteSpace: 'nowrap', transition: 'background-color 120ms ease, color 120ms ease',
+          },
+        }, label)
+      }
+      const cardRows = listed.length === 0
+        ? h('div', { 'data-panel-dock-cards-empty': '', style: { fontSize: 12, lineHeight: 1.5, color: secondary, padding: '10px 4px' } }, T('cardsEmpty'))
+        : h('div', { 'data-panel-dock-card-list': '', style: { display: 'flex', flexDirection: 'column', minWidth: 0 } },
+            listed.map((p, i) => h('div', {
+              key: p.id, 'data-panel-dock-card-row': p.id,
+              style: { display: 'flex', alignItems: 'center', gap: 12, minWidth: 0, padding: '10px 4px', borderTop: i === 0 ? 'none' : '1px solid ' + line },
+            },
+              h('div', { style: { display: 'flex', flexDirection: 'column', gap: 2, flex: '1 1 auto', minWidth: 0 } },
+                h('div', { style: { fontSize: 13, fontWeight: 500, lineHeight: '18px', color: primary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, cardTitle(p)),
+                h('div', { style: { fontSize: 11.5, lineHeight: '16px', color: secondary, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' } }, statusOf(p))
+              ),
+              h('div', {
+                role: 'group', 'aria-label': cardTitle(p),
+                style: { flex: '0 0 auto', display: 'inline-flex', alignItems: 'center', gap: 2, padding: 2, borderRadius: 8, border: '1px solid ' + line, background: 'transparent' },
+              }, sideChoice(p, 'left'), sideChoice(p, 'right'))
+            ))
+          )
+      const degradedBanner = degraded
+        ? h('div', {
+            role: 'status', 'data-panel-dock-degraded': '',
+            style: {
+              display: 'flex', alignItems: 'flex-start', gap: 8, padding: '9px 11px', marginTop: 10, borderRadius: 10,
+              border: '1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary, #b45309) 35%, ' + line + ')',
+              background: 'color-mix(in srgb, var(--dsw-alias-state-warn-primary, #b45309) 8%, transparent)',
+              fontSize: 12, lineHeight: 1.55, color: primary,
+            },
+          },
+          h('span', { 'aria-hidden': true, style: { flex: '0 0 auto', width: 16, height: 16, marginTop: 1, borderRadius: '50%', border: '1px solid color-mix(in srgb, var(--dsw-alias-state-warn-primary, #b45309) 55%, transparent)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 10.5, fontWeight: 700, lineHeight: 1 } }, '!'),
+          h('span', { style: { minWidth: 0 } }, T('degradedB')))
+        : null
+      return h('div', {
+        'data-panel-dock-settings': '',
+        style: { display: 'flex', flexDirection: 'column', gap: 16, padding: '4px 0 12px', width: '100%', maxWidth: 720, boxSizing: 'border-box', color: primary },
+      },
+        h('div', { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
+          h('div', { role: 'heading', 'aria-level': 2, style: { fontSize: 18, fontWeight: 600, lineHeight: '26px', letterSpacing: '-0.01em', color: primary } }, T('settingsTitle')),
+          h('div', { style: { fontSize: 12.5, lineHeight: 1.6, color: secondary } }, T('settingsLead'))
+        ),
+        h('section', { style: { display: 'flex', flexDirection: 'column', minWidth: 0 } },
+          h('div', { role: 'heading', 'aria-level': 3, style: { fontSize: 13, fontWeight: 600, lineHeight: '20px', color: primary, marginBottom: 8 } }, T('dockStyleLabel')),
+          h('div', { role: 'radiogroup', 'aria-label': T('dockStyleLabel'), style: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 10, alignItems: 'stretch' } },
+            option('a', T('modeA'), T('modeATag'), T('modeADesc'), false),
+            option('b', T('modeB'), T('modeBTag'), avail ? T('modeBDesc') : T('modeBUnsupported'), !avail)
+          ),
+          degradedBanner,
+          h('div', { style: { fontSize: 11.5, lineHeight: 1.5, color: tertiary, marginTop: 8 } }, T('quickSwitchHint'))
+        ),
+        h('div', { style: { height: 1, background: line, margin: '0 0' } }),
+        h('section', { style: { display: 'flex', flexDirection: 'column', minWidth: 0 } },
+          h('div', { style: { display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12, marginBottom: 4 } },
+            h('div', { role: 'heading', 'aria-level': 3, style: { fontSize: 13, fontWeight: 600, lineHeight: '20px', color: primary } }, T('cardsLabel')),
+            h('div', { 'data-panel-dock-cards-count': '', style: { fontSize: 11.5, lineHeight: '16px', color: tertiary, fontVariantNumeric: 'tabular-nums' } },
+              T('cardsCount').replace('{right}', String(rightCount)).replace('{left}', String(leftCount)))
+          ),
+          cardRows,
+          current === 'b' && rightCount > 0
+            ? h('div', { style: { fontSize: 11.5, lineHeight: 1.5, color: secondary, padding: '2px 4px 0' } }, T('cardsNoteB'))
+            : null
+        ),
+        h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginTop: 2 } },
+          hasCustomLayout
+            ? h('button', {
+                type: 'button', 'data-panel-dock-restore-defaults': '', onClick: () => resetLayoutDefaults(),
+                style: { appearance: 'none', border: 0, padding: 0, background: 'transparent', font: 'inherit', fontSize: 11.5, lineHeight: '16px', color: secondary, textDecoration: 'underline', textUnderlineOffset: '2px', cursor: 'pointer' },
+              }, T('restoreDefaults'))
+            : h('span', null),
+          h('span', { style: { fontSize: 11, lineHeight: '16px', color: tertiary, fontVariantNumeric: 'tabular-nums' } }, 'dsh-panel-dock v' + VERSION)
+        )
       )
     }
 
