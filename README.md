@@ -483,8 +483,16 @@ section without reload: `html lang=en`, heading `Panel dock`, option names/tag/d
 preview labels (`Chat`, `Environment`, `Plugins`), quick-switch hint, counts, card status, button
 labels and aria labels all English; no dock language key exists in localStorage. Card titles stay
 as registered by their owner (the old USTC 3.9.2 tarball in that scratch profile still registers
-its title in Chinese). The visual evidence is in the project scratch folder (`rc23-settings-01.png`,
-`rc23-settings-b-right.png`, `rc23-settings-degraded.png`, `rc23-settings-en.png`).
+its title in Chinese). The visual evidence is in the project scratch folder (`live-130-settings.png` on invictus,
+`rc23-settings-01.png`, `rc23-settings-b-right.png`, `rc23-settings-degraded.png`,
+`rc23-settings-en.png` on valentines).
+
+Live invictus (DSH 0.3.0-rc.4, panel-dock 1.3.0 gen 2, style B, three registered cards
+`loci-memory / ustc-quota / codex-advisor` all right): the settings page measured 564px wide with
+`scrollWidth == clientWidth == 564`, `scrollHeight == clientHeight == 608`, two 277px columns and
+251.7×94 previews; summary `右侧 3 · 左侧 0`; all three rows read `会话面板 ·「插件」分区` with
+`右侧` pressed; the B note and "恢复默认布局" link were present; footer `dsh-panel-dock v1.3.0`.
+The modal was closed again after the reading; the user's session and dock state were left as-is.
 
 ## License
 
