@@ -311,3 +311,16 @@ test('style B: dock cards as a host session-panel section, with an A/B switch (1
   const handoff = readFileSync(new URL('../HANDOFF.md', import.meta.url), 'utf8');
   assert.match(handoff, /1\.2\.0/);
 });
+
+test('1.4.0: moving a card right while the session panel is closed flags the session-panel toggle until it opens', () => {
+  const src = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  assert.match(src, /const VERSION = '1\.4\.0'/);
+  assert.match(src, /function showPanelHint\(\)[\s\S]*?setAttribute\('data-pd-panel-hint', ''\)/);
+  assert.match(src, /function clearPanelHint\(\)[\s\S]*?removeAttribute\('data-pd-panel-hint'\)/);
+  assert.match(src, /if \(next === 'right' && previous !== 'right' && !hostPanelOn\(\)\) showPanelHint\(\)/);
+  assert.match(src, /html\[data-pd-panel-hint\] \[data-session-panel-toggle\]::after\{content:"";position:absolute;top:2px;right:2px;width:9px;height:9px;border-radius:50%;/);
+  assert.match(src, /background:#ff9500/);
+  assert.match(src, /panelHintPoll = setInterval\(\(\) => \{ try \{ if \(hostPanelOn\(\)\) clearPanelHint\(\) \} catch \{\} \}, 180\)/);
+  assert.match(src, /resetLayoutDefaults\(\)[\s\S]*?clearPanelHint\(\)/);
+  assert.match(src, /\[data-panel-dock-frame\] :is\(\[data-ustc-position-toggle\],\[data-loci-position-toggle\],\[data-codex-advisor-position-toggle\]\)\{position:relative;z-index:410\}/);
+});

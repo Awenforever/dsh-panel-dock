@@ -126,6 +126,12 @@ The settings section is deliberately small and has three layers:
    defaults; it clears saved side overrides and returns the style preference to A. The footer shows
    the dock version.
 
+### Session-panel hint and deck-bar layering (1.4.0)
+
+- Moving a card from the left to the right while the host session panel is closed (`setSide(..., 'right')`) marks the host `[data-session-panel-toggle]` button with an orange dot (a short CSS ping, static under reduced motion). The marker is cleared as soon as the panel opens or the layout is reset to defaults.
+- Card side-toggle buttons (`data-ustc-position-toggle`, `data-loci-position-toggle`, `data-codex-advisor-position-toggle`) sit at `z-index:410` inside their frame, above the stacked deck pull bar (`z-index:400`). Reaching a card logo from above no longer opens the bar over the logo and swallows the click.
+- Contract tests cover both behaviours in `test/dock.test.js`.
+
 All copy is registered through the host locale (`ctx.locale.register(NS, { zh, en })`) and rendered
 with the bound `T()`. There is **no language button, no language preference and no extra storage
 key**: switching the host language re-renders the section heading, option names, preview labels,

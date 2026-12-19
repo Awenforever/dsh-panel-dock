@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.3.0'
+    const VERSION = '1.4.0'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     // Dock style (A = side band, B = a section inside the host session panel). Stored beside
@@ -190,12 +190,37 @@ window.__ModuleLoader__.load({
       return fallback === 'right' ? 'right' : 'left'
     }
 
+    // When the host session panel is closed, a card moved to the right would otherwise
+    // vanish without a trace. Point at the host's session-panel toggle (orange dot) until
+    // the panel is opened, then clear it. The dot is a CSS pseudo-element keyed on an
+    // attribute on <html>, so it never wraps or re-renders the host's own button.
+    let panelHintShown = false
+    let panelHintPoll = null
+    function clearPanelHint() {
+      if (panelHintPoll) { try { clearInterval(panelHintPoll) } catch {} panelHintPoll = null }
+      if (!panelHintShown) return
+      panelHintShown = false
+      try { if (typeof document !== 'undefined' && document.documentElement) document.documentElement.removeAttribute('data-pd-panel-hint') } catch {}
+    }
+    function showPanelHint() {
+      if (typeof document === 'undefined' || hostPanelOn()) return
+      panelHintShown = true
+      try { document.documentElement.setAttribute('data-pd-panel-hint', '') } catch {}
+      if (!panelHintPoll) {
+        panelHintPoll = setInterval(() => { try { if (hostPanelOn()) clearPanelHint() } catch {} }, 180)
+        try { if (panelHintPoll && typeof panelHintPoll.unref === 'function') panelHintPoll.unref() } catch {}
+      }
+    }
     function setSide(id, side) {
       const next = side === 'right' ? 'right' : 'left'
+      const panel = registry.get(id)
+      const previous = sideOf(id, panel ? panel.side : 'left')
       const sides = readSides()
       sides[id] = next
       writeSides(sides)
       emit()
+      if (next === 'right' && previous !== 'right' && !hostPanelOn()) showPanelHint()
+      else if (next === 'left' && panelHintShown && !panels().some((p) => p.id !== id && sideOf(p.id, p.side) === 'right')) clearPanelHint()
       return next
     }
 
@@ -238,6 +263,7 @@ window.__ModuleLoader__.load({
       writeSides({})
       try { window.localStorage.removeItem(STYLE_KEY) } catch {}
       emit()
+      clearPanelHint()
     }
 
     function define(definition) {
@@ -2404,6 +2430,10 @@ window.__ModuleLoader__.load({
       // Rear cards are only strips: keep them clickable but not visually loud.
 
       '[data-panel-dock-deck-bar][data-panel-dock-hidden]{display:none}',
+      // 1.4.0: keep card side-toggle buttons above the deck pull-bar. Otherwise a pointer
+      // arriving from above opens the bar over the top-left logo and swallows the click.
+      '[data-panel-dock-frame] :is([data-ustc-position-toggle],[data-loci-position-toggle],[data-codex-advisor-position-toggle]){position:relative;z-index:410}',
+
       // Rear cards are visible but not operable: their controls (side toggle, refresh,
       // links) must not fire while the card sits behind. Clicks fall through to the card
       // body, which promotes that card to the front.
@@ -2608,6 +2638,12 @@ window.__ModuleLoader__.load({
       '[data-panel-dock-strip][data-panel-dock-deck] [data-panel-dock-style-toggle]{display:none}',
       '@media (hover: none){[data-panel-dock-frame] > [data-panel-dock-style-toggle]{transform:translate(-50%,0);clip-path:inset(-8px 0 0 0);opacity:1;pointer-events:auto;}}',
       '@media (prefers-reduced-motion: reduce){[data-panel-dock-frame] > [data-panel-dock-style-toggle]{transition:none;}}',
+      // ---- session-panel toggle hint ----
+      // The host button keeps its own DOM; we only anchor a small orange dot on it.
+      'html[data-pd-panel-hint] [data-session-panel-toggle]{position:relative;}',
+      'html[data-pd-panel-hint] [data-session-panel-toggle]::after{content:"";position:absolute;top:2px;right:2px;width:9px;height:9px;border-radius:50%;box-sizing:border-box;background:#ff9500;border:1.5px solid #14171c;pointer-events:none;z-index:2;animation:pd-panel-hint-ping 1.25s ease-out 3;}',
+      '@keyframes pd-panel-hint-ping{0%{box-shadow:0 0 0 0 rgba(255,149,0,.70)}70%{box-shadow:0 0 0 7px rgba(255,149,0,0)}100%{box-shadow:0 0 0 0 rgba(255,149,0,0)}}',
+      '@media (prefers-reduced-motion: reduce){html[data-pd-panel-hint] [data-session-panel-toggle]::after{animation:none;box-shadow:0 0 0 2px rgba(255,149,0,.35);}}',
     ].join('')
     function apply(ctx) {
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-panel-dock: locale')
