@@ -566,6 +566,10 @@ clicking bar → deck off, bar back at `x8 y684.9 w264 h10` direct child, both t
 `bench151-05-deck-off-again.png`, `bench151-06-after-toggle-click.png`,
 `bench151-07-back-to-stacked.png`, `bench151-08-wheel-front.png`, `bench151-09-front-switched-hover.png`,
 `bench151-10-final-deck-off.png`.
+Live invictus (DSH 0.3.0-rc.4, desktop CDP 15639): after installing 1.5.1 (`^1.5.1`, npm tarball 66810 B, integrity
+`sha512-0dH4wrWkmVchtTt0KzukGGQrYu8TyssmMz5EtZ7OMx3jhoFsQukPsWrlPG4e6uoAs6/1MsSeHIjVcQ2W1R+3xg==`) HMR
+applied without restart: `window.__dshPanelDock.version === '1.5.1'`, gen 3, style b, supported true,
+panels `loci-memory / ustc-quota / codex-advisor` @right:b, console `[]`. Release tag `v1.5.1` @ `c8d530d`.
 
 ## License
 
