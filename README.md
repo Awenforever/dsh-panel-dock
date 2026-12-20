@@ -129,7 +129,7 @@ The settings section is deliberately small and has three layers:
 ### Session-panel hint and deck-bar layering (1.4.0)
 
 - Moving a card from the left to the right while the host session panel is closed (`setSide(..., 'right')`) marks the host `[data-session-panel-toggle]` button with an orange dot (a short CSS ping, static under reduced motion). The marker is cleared as soon as the panel opens or the layout is reset to defaults.
-- Card side-toggle buttons (`data-ustc-position-toggle`, `data-loci-position-toggle`, `data-codex-advisor-position-toggle`) sit at `z-index:410` inside their frame, above the stacked deck pull bar (`z-index:400`). Reaching a card logo from above no longer opens the bar over the logo and swallows the click.
+- Card side-toggle buttons (`data-ustc-position-toggle`, `data-loci-position-toggle`, `data-codex-advisor-position-toggle`) sit at `z-index:410` inside their frame, above the stacked deck pull bar (`z-index:400`). Reaching a card logo from above no longer opens the bar over the logo and swallows the click. **Verified scope (2026-12-20):** this works while the deck is off (side-by-side column, bar expanded over the first card). **Known residual in deck-on (stacked) mode:** the stacked deck gives each cell its own transform + z-index stacking context (`z-index: 200 - position`), so the toggle's `z-index:410` cannot escape above the bar's `400`; hovering the expanded bar over the front card's top-left logo still intercepts the click there (tracked in center R15).
 - Contract tests cover both behaviours in `test/dock.test.js`.
 
 ### Dock hover cards (1.5.0)
@@ -445,7 +445,7 @@ shown there; its one dock-owned page is the Settings → Panel dock section desc
 
 ### Supported hosts
 
-| Host | Version | Status (dsh-panel-dock 1.3.0: host rendering rows verified on 1.2.1–1.2.2; settings page redesign + host-locale following verified on 1.3.0 rc.4) |
+| Host | Version | Status (dsh-panel-dock 1.5.0: host rendering rows verified on 1.2.1–1.2.2; settings page redesign + host-locale following verified on 1.3.0 rc.4; 1.4.0 orange hint + 1.5.0 hover cards verified on rc.4 testbench 2026-12-20; deck-on side-toggle layering residual noted below) |
 |---|---|---|
 | DeepSeek Harness Desktop | 0.3.0-rc.2 | **Verified** on invictus live (A/B round-trip, hover tab, panel hide/show, deck, light/dark; console 0 errors). |
 | DeepSeek Harness Desktop | 0.3.0-rc.3 | **Verified** through real TokenWorks 0.3.3 (same bundled DSH rc.3): A → B → A round-trip, cards keep state, console 0 errors, no rc.3 `RangeError` with Codex Advisor 0.11.17. |
@@ -505,6 +505,31 @@ Live invictus (DSH 0.3.0-rc.4, panel-dock 1.3.0 gen 2, style B, three registered
 251.7×94 previews; summary `右侧 3 · 左侧 0`; all three rows read `会话面板 ·「插件」分区` with
 `右侧` pressed; the B note and "恢复默认布局" link were present; footer `dsh-panel-dock v1.3.0`.
 The modal was closed again after the reading; the user's session and dock state were left as-is.
+
+dsh-panel-dock 1.4.0/1.5.0 evidence (2026-12-20, `valentines` DSH 0.3.0-rc.4 commit 63fc956 in the
+`dsh-testbench` instance `dock-150` with `dsh-loci@8.5.0` + `dsh-ustc-quota@3.30.2`, synthetic session;
+hover checks through invictus local hover-capable headless Edge over SSH, 1656×1050 light):
+boot `ver 1.5.0`, gen 1, style a, supported true, console clean for dock. **1.5.0:** hovering the
+right-band card reveals the up arrow; hovering it shows the dock's own `role=tooltip` card
+`收进会话面板` (100.4×37.4, radius 12px, dark gradient, pointer-events:none) 9.6px left of the frame,
+vertically centred on the arrow, pointer far outside it; real click switches to B and dismisses the
+card. B rest hides the down arrow (`clip-path:inset(100% 0 0 0)`, opacity 0); hovering card + arrow
+shows `放回右侧悬浮栏` (112.4×37.4 at 9.6px left of the B frame); real click returns to A. With two
+left cards, hovering the deck bar shows `堆叠 / 并列` (88.7×37.4, 10px right of the expanded bar's
+right edge, vertically centred) and clicking the bar dismisses the card and turns deck on
+(`dsh.panel-dock.deck=1`, `data-panel-dock-deck`, bar `data-panel-dock-deck-on`). Hovering the host
+session-panel toggle shows `隐藏会话面板` when open / `显示会话面板` when closed, 9.6px left of the
+28×28 toggle, and sets `html[data-pd-hide-host-tip]` while visible. **1.4.0:** with the host panel
+closed, a real click on the left card's side toggle moved it right and set `data-pd-panel-hint`;
+the toggle's `::after` computed to a 9×9 round `rgb(255,149,0)` dot at top/right 2px with
+`pd-panel-hint-ping`. Opening the panel cleared the attribute within the 180ms poll. Moving right
+while the panel was open did not set it. All visible side toggles compute `position:relative;
+z-index:410`; the deck bar computes `z-index:400`. With deck off, hovering the expanded bar over
+the first card's toggle still hit-tests to the toggle's own SVG (fix works). With deck on (stacked),
+the transformed `z-index:200` cell traps the toggle, and the expanded bar still hit-tests above the
+front card's toggle — see the 1.4.0 residual note above. Visual evidence in the project scratch:
+`bench150-05-hint.png`, `bench150-L02-deck-tip.png`, `bench150-L04-tip-up.png`,
+`bench150-L05-b-rest.png`, `bench150-L06-b-tip-down.png`, `bench150-L09-deck-on.png`.
 
 ## License
 
