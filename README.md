@@ -129,14 +129,20 @@ The settings section is deliberately small and has three layers:
 ### Session-panel hint and deck-bar layering (1.4.0)
 
 - Moving a card from the left to the right while the host session panel is closed (`setSide(..., 'right')`) marks the host `[data-session-panel-toggle]` button with an orange dot (a short CSS ping, static under reduced motion). The marker is cleared as soon as the panel opens or the layout is reset to defaults.
-- Card side-toggle buttons (`data-ustc-position-toggle`, `data-loci-position-toggle`, `data-codex-advisor-position-toggle`) sit at `z-index:410` inside their frame, above the stacked deck pull bar (`z-index:400`). Reaching a card logo from above no longer opens the bar over the logo and swallows the click. **Verified scope (2026-12-20):** this works while the deck is off (side-by-side column, bar expanded over the first card). **Known residual in deck-on (stacked) mode:** the stacked deck gives each cell its own transform + z-index stacking context (`z-index: 200 - position`), so the toggle's `z-index:410` cannot escape above the bar's `400`; hovering the expanded bar over the front card's top-left logo still intercepts the click there (tracked in center R15).
+- Card side-toggle buttons (`data-ustc-position-toggle`, `data-loci-position-toggle`, `data-codex-advisor-position-toggle`) sit at `z-index:410` inside their frame, above the stacked deck pull bar (`z-index:400`). Reaching a card logo from above no longer opens the bar over the logo and swallows the click. In deck-off (side-by-side) mode the controls already painted above the bar; in deck-on (stacked) mode the transformed cell is its own stacking context, so 1.5.1 moves the bar into the current front card cell to put bar (400) and controls (410) in that same context — see "Deck-on layering fix (1.5.1)" below.
 - Contract tests cover both behaviours in `test/dock.test.js`.
 
 ### Dock hover cards (1.5.0)
 
 - The stacked-deck pull bar (`堆叠 / 并列`), the bottom quick-style arrow (`收进会话面板` / `放回右侧悬浮栏`), and the host session-panel toggle now use a shared rounded hover card (12px radius, dark glass) rendered by the dock, instead of native rectangular `title` tooltips or the host's own small bubble.
 - Placement: the card sits 10px beside the owning card or rail (`[data-panel-dock-frame]` / bar edge), vertically centred on the hovered control, and flips side or falls back below when there is no room. It never covers the hovered control or row and the pointer never overlaps its text. The host session-panel bubble is hidden only while the dock's card for that button is visible; clicking a control dismisses its card immediately so the label cannot go stale.
-- Tests in `test/dock.test.js` cover the 1.5.0 contract (17 pass).
+- Tests in `test/dock.test.js` cover the 1.5.0 contract (17 pass → 18 with 1.5.1).
+
+### Deck-on layering fix (1.5.1, R15 closed)
+
+- In deck-on (stacked) mode `syncDeck` gives every cell `transform` + inline `z-index: 200 - position`, so the cell is its own stacking context. The bar (z-index 400), as a child of the container, painted above the whole front cell and trapped its side-toggle controls (z-index 410) inside — the expanded bar intercepted clicks aimed at the front card's top-left side toggle.
+- 1.5.1 moves `[data-panel-dock-deck-bar]` into the **current front `[data-panel-dock-cell]`** while deck is on (bar pinned to the cell's rectangle: `top/left/right: 0`, `width: ''`). Bar (400) and side-toggle (410) now share the cell's stacking context: the bar still sits above the card body, while the controls remain hit-testable and clickable above the expanded bar. A reference to the bar is remembered on the container (`container.__pdDeckBar`); `deckBarAnchor(container)` only returns a direct child for the three cell-reordering `insertBefore` anchors (a nested bar can never be passed to `insertBefore`), and `ensureDeckBar` reclaims the bar if its front cell was moved to another stack (no duplicate/stale bars inside moved cards). Leaving deck (`!usable`) or switching the front card re-homes the bar to the container / new front cell, and `alignDeckBar` keeps a nested bar pinned to its cell.
+- Verified (2026-12-20, valentines rc.4 testbench): with deck on, hovering the bar expands it to 30px over the front card top and `elementFromPoint` at the front card side-toggle centre hits the toggle's own SVG/path; a real click moves the card right (`ustc-quota@right>right:a`) instead of toggling deck, and the old bar is reclaimed (both containers keep exactly one bar as direct children, bars hidden with one card each, no stale bar in the moved cell). Clicking the bar away from the toggle still turns deck off; exiting returns the bar to the container (`data-panel-dock-left`) with the original top geometry. Wheel-switching the front card to `loci-memory` reparents the bar to that cell, and its toggle stays hit-testable under the expanded bar. Contract test: 1.5.1 guard in `test/dock.test.js`; 18/18 pass.
 
 All copy is registered through the host locale (`ctx.locale.register(NS, { zh, en })`) and rendered
 with the bound `T()`. There is **no language button, no language preference and no extra storage
@@ -445,7 +451,7 @@ shown there; its one dock-owned page is the Settings → Panel dock section desc
 
 ### Supported hosts
 
-| Host | Version | Status (dsh-panel-dock 1.5.0: host rendering rows verified on 1.2.1–1.2.2; settings page redesign + host-locale following verified on 1.3.0 rc.4; 1.4.0 orange hint + 1.5.0 hover cards verified on rc.4 testbench 2026-12-20; deck-on side-toggle layering residual noted below) |
+| Host | Version | Status (dsh-panel-dock 1.5.1: host rendering rows verified on 1.2.1–1.2.2; settings page redesign + host-locale following verified on 1.3.0 rc.4; 1.4.0 orange hint + 1.5.0 hover cards verified on rc.4 testbench 2026-12-20; R15 deck-on layering fixed in 1.5.1 and verified on rc.4 testbench) |
 |---|---|---|
 | DeepSeek Harness Desktop | 0.3.0-rc.2 | **Verified** on invictus live (A/B round-trip, hover tab, panel hide/show, deck, light/dark; console 0 errors). |
 | DeepSeek Harness Desktop | 0.3.0-rc.3 | **Verified** through real TokenWorks 0.3.3 (same bundled DSH rc.3): A → B → A round-trip, cards keep state, console 0 errors, no rc.3 `RangeError` with Codex Advisor 0.11.17. |
@@ -525,11 +531,41 @@ the toggle's `::after` computed to a 9×9 round `rgb(255,149,0)` dot at top/righ
 `pd-panel-hint-ping`. Opening the panel cleared the attribute within the 180ms poll. Moving right
 while the panel was open did not set it. All visible side toggles compute `position:relative;
 z-index:410`; the deck bar computes `z-index:400`. With deck off, hovering the expanded bar over
-the first card's toggle still hit-tests to the toggle's own SVG (fix works). With deck on (stacked),
-the transformed `z-index:200` cell traps the toggle, and the expanded bar still hit-tests above the
-front card's toggle — see the 1.4.0 residual note above. Visual evidence in the project scratch:
+the first card's toggle still hit-tests to the toggle's own SVG (fix works). On 1.5.0 the deck-on
+(stacked) residual was found: the transformed `z-index:200` cell trapped the toggle and the
+expanded bar still hit-tested above the front card's toggle. This is fixed in 1.5.1 (R15 closed;
+see the 1.5.1 evidence below). Visual evidence in the project scratch:
 `bench150-05-hint.png`, `bench150-L02-deck-tip.png`, `bench150-L04-tip-up.png`,
 `bench150-L05-b-rest.png`, `bench150-L06-b-tip-down.png`, `bench150-L09-deck-on.png`.
+
+dsh-panel-dock 1.5.1 evidence (2026-12-20, `valentines` DSH 0.3.0-rc.4 commit 63fc956 in the
+`dsh-testbench` instance `dock-151` with `dsh-loci@8.5.0` + `dsh-ustc-quota@3.30.2`, synthetic
+session「面板停靠 1.5.1 验收」seeded before first boot; invictus local hover-capable headless Edge
+over SSH, 1656×1050 light): boot `ver 1.5.1`, gen 1, style a, supported true, two left cards.
+Deck off: bar is a direct child of `[data-panel-dock-left]` (`x8 y684.9 w264 h30` when hovered),
+hover card `堆叠 / 并列` shows at `x282 y681 w88.7 h37.4`, radius 12px. **Deck on (real click bar):**
+`dsh.panel-dock.deck=1`, container gains `data-panel-dock-deck`, the single bar becomes a child of
+the front cell (`parentAttrs=data-panel-dock-cell`, frame `ustc-quota`, rect `x8 y757 w264 h30`
+hovered, z400, `data-panel-dock-deck-on`), tooltip still displays. `elementFromPoint(24.5,776.4)`
+at the USTC toggle centre returns `svg[data-ustc-mark-glyph]` (`hitIsToggle=true`) even though the
+expanded bar covers `y757..787` and the toggle sits at `y769.9..782.9`. **Real click on the toggle**
+→ panels `ustc-quota@right>right:a`, `loci-memory@left>left:a`; left container drops
+`data-panel-dock-deck`, has `cells=[loci-memory]`, `directBar=true`, `ownedBarParentIsSelf=true`;
+strip container `cells=[ustc-quota]`, `directBar=true`; total `barCount=2` (one per container, both
+hidden, on=false), none stuck inside the moved card. **Real click bar non-toggle area** (deck off):
+`dsh.panel-dock.deck=0`, bar direct child of left container at `x8 y684.9 w264 h10`, on=false,
+frames side by side `y685 / y926`, toggles hit SVG/path. **Re-enter deck then click toggle** same
+result; moving USTC back left with deck preference on resumes stacked and bar nests in front cell.
+**Wheel-switch front card** (`WheelEvent deltaY=120` on left container; before `[ustc rear:false,
+loci rear:true]`, after `[ustc rear:true, loci rear:false]`): bar moves into `loci-memory` cell
+(`x8 y781 w264 h30` hovered, z400, on), tooltip at `x282 y776 w88.7 h37.4`; new front toggle centre
+`(25,799.8)` hits `path` inside the loci toggle (`hitIsToggle=true`) under the expanded bar; later
+clicking bar → deck off, bar back at `x8 y684.9 w264 h10` direct child, both toggles hit. Console:
+0 dock/uncaught/unhandled errors (2 provider `[deepseek-account]` failures only). Visual evidence:
+`bench151-02-deck-off-tip.png`, `bench151-03-deck-on.png`, `bench151-04-deck-on-hover.png`,
+`bench151-05-deck-off-again.png`, `bench151-06-after-toggle-click.png`,
+`bench151-07-back-to-stacked.png`, `bench151-08-wheel-front.png`, `bench151-09-front-switched-hover.png`,
+`bench151-10-final-deck-off.png`.
 
 ## License
 

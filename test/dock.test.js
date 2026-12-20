@@ -314,7 +314,7 @@ test('style B: dock cards as a host session-panel section, with an A/B switch (1
 
 test('1.4.0: moving a card right while the session panel is closed flags the session-panel toggle until it opens', () => {
   const src = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
-  assert.match(src, /const VERSION = '1\.5\.0'/);
+  assert.match(src, /const VERSION = '1\.5\.1'/);
   assert.match(src, /function showPanelHint\(\)[\s\S]*?setAttribute\('data-pd-panel-hint', ''\)/);
   assert.match(src, /function clearPanelHint\(\)[\s\S]*?removeAttribute\('data-pd-panel-hint'\)/);
   assert.match(src, /if \(next === 'right' && previous !== 'right' && !hostPanelOn\(\)\) showPanelHint\(\)/);
@@ -335,4 +335,27 @@ test('1.5.0: dock controls and the host session-panel toggle use rounded, cursor
   assert.doesNotMatch(src, /bar\.setAttribute\('title', '堆叠 \/ 并列'\)/, 'deck bar no longer relies on a native title tooltip');
   assert.match(src, /deckTip: '堆叠 \/ 并列', panelShow: '显示会话面板', panelHide: '隐藏会话面板'/);
   assert.match(src, /ctx\.effect\(\(\) => installDockTips\(\), 'dsh-panel-dock: dock hover cards'\)/);
+});
+
+test('1.5.1 (R15): deck bar shares the front card stacking context so card controls stay above it', () => {
+  const src = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  // The bar lookup accepts the nested location (container.__pdDeckBar) once re-parented.
+  assert.match(src, /function deckBarOf\(container\)[\s\S]*?const bar = container\.__pdDeckBar[\s\S]*?container\.contains\(bar\)/);
+  // Cell reordering only uses a direct-child anchor; a nested bar must never reach insertBefore.
+  assert.match(src, /function deckBarAnchor\(container\) \{[\s\S]*?bar\.parentNode === container \? bar : null/);
+  assert.doesNotMatch(src, /insertBefore\(el, at \|\| deckBarOf\(/);
+  assert.match(src, /insertBefore\(el, at \|\| deckBarAnchor\(stack\) \|\| null\)/);
+  assert.match(src, /insertBefore\(el, at \|\| deckBarAnchor\(bandEl\) \|\| null\)/);
+  assert.match(src, /insertBefore\(el, at \|\| deckBarAnchor\(bEl\) \|\| null\)/);
+  // Deck-on: bar moves into the front cell (same stacking context as z-index 410 controls).
+  assert.match(src, /if \(bar\.parentNode !== frontCell\) frontCell\.appendChild\(bar\)/);
+  // Alignment measures against the front cell rectangle while nested.
+  assert.match(src, /if \(bar\.parentNode !== container\) \{[\s\S]*?bar\.style\.width = ''[\s\S]*?return[\s\S]*?\}/);
+  // A bar that travelled inside a cell to another stack is reclaimed by its owning container.
+  assert.match(src, /const owned = container\.__pdDeckBar[\s\S]*?container\.appendChild\(owned\)/);
+  // Leaving deck returns the bar to the container so it overlays the stack as before.
+  assert.match(src, /if \(!usable\) \{[\s\S]*?if \(bar\.parentNode !== container\) container\.appendChild\(bar\)/);
+  // The controls' rule stays at z-index 410 above the bar's 400 in the shared context.
+  assert.match(src, /\[data-panel-dock-deck-bar\]\{--pd-chev:45deg;position:absolute;left:0;right:0;top:0;height:10px;',[\s\S]*?'z-index:400;/);
+  assert.match(src, /\[data-panel-dock-frame\] :is\(\[data-ustc-position-toggle\],\[data-loci-position-toggle\],\[data-codex-advisor-position-toggle\]\)\{position:relative;z-index:410\}/);
 });

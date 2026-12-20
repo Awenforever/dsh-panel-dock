@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.5.0'
+    const VERSION = '1.5.1'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     // Dock style (A = side band, B = a section inside the host session panel). Stored beside
@@ -1280,7 +1280,17 @@ window.__ModuleLoader__.load({
       for (const kid of container.children) {
         if (kid.hasAttribute && kid.hasAttribute('data-panel-dock-deck-bar')) return kid
       }
+      // Deck-on: the bar lives inside the front card's cell so it shares that cell's
+      // stacking context (bar z400 below the card's own side-toggle controls z410).
+      const bar = container.__pdDeckBar
+      if (bar && bar.parentNode && container.contains(bar)) return bar
       return null
+    }
+
+    // Direct-child anchor for cell reordering: a nested deck bar is not a valid insertBefore ref.
+    function deckBarAnchor(container) {
+      const bar = container.__pdDeckBar
+      return bar && bar.parentNode === container ? bar : null
     }
 
     // The affordance is the card edge itself: a narrow strip that drops into a gradient
@@ -1288,6 +1298,16 @@ window.__ModuleLoader__.load({
     // positioned so it never takes part in the column's flow.
     function ensureDeckBar(container) {
       let bar = deckBarOf(container)
+      if (!bar) {
+        // A deck-on bar lives inside the front card's cell, and that cell can be moved to
+        // another stack before this container re-syncs. The bar still belongs to this
+        // container: reclaim it from the moved cell instead of minting a second bar.
+        const owned = container.__pdDeckBar
+        if (owned && owned.hasAttribute && owned.hasAttribute('data-panel-dock-deck-bar')) {
+          container.appendChild(owned)
+          bar = owned
+        }
+      }
       if (bar) return bar
       // The strip is positioned against this column: without a positioning context it
       // resolved against the viewport and sat at y=-6, off screen (measured).
@@ -1308,6 +1328,7 @@ window.__ModuleLoader__.load({
         event.stopPropagation()
         setDeckMode(!deckOn())
       })
+      container.__pdDeckBar = bar
       container.appendChild(bar)
       return bar
     }
@@ -1383,6 +1404,17 @@ window.__ModuleLoader__.load({
       if (!order || !order.length || !bar) return
       const front = tray.cells.get(order[0])
       if (!front) return
+      // Deck-on: the bar is a child of the front cell itself (same stacking context), so
+      // its containing block is already the front card's rectangle.
+      // Whatever cell currently owns the nested bar is the containing block: keep the bar
+      // pinned to that cell's rectangle (the sync pass reparents it to the current front).
+      if (bar.parentNode !== container) {
+        bar.style.top = '0'
+        bar.style.left = '0'
+        bar.style.right = '0'
+        bar.style.width = ''
+        return
+      }
       const containerBox = container.getBoundingClientRect()
       const frontBox = front.getBoundingClientRect()
       if (!frontBox.width) return
@@ -1486,6 +1518,7 @@ window.__ModuleLoader__.load({
       const usable = active && deckOn() && ids.length >= 2
       const bar = ensureDeckBar(container)
       if (!usable) {
+        if (bar.parentNode !== container) container.appendChild(bar)
         deck.order[key] = null
         container.removeAttribute('data-panel-dock-deck')
         container.style.perspective = ''
@@ -1675,12 +1708,17 @@ window.__ModuleLoader__.load({
       // rear card's top edge, so it floated above the stack).
       const frontCell = tray.cells.get(order[0])
       if (bar && frontCell) {
-        const containerBox = container.getBoundingClientRect()
-        const frontBox = frontCell.getBoundingClientRect()
-        bar.style.top = Math.round(frontBox.top - containerBox.top) + 'px'
-        bar.style.left = Math.round(frontBox.left - containerBox.left) + 'px'
-        bar.style.right = 'auto'
-        bar.style.width = Math.round(frontBox.width) + 'px'
+        // R15 fix: in deck mode every cell is its own stacking context (absolute + transform +
+        // z-index). As the container's child the bar (z-index 400) painted above the front
+        // cell, trapping the card's z-index 410 controls inside it so they lost hit-testing
+        // under the expanded bar. Moving the bar into the front cell puts bar (400) and
+        // controls (410) in one stacking context: the bar still sits above the card body,
+        // while the controls remain clickable above the bar.
+        if (bar.parentNode !== frontCell) frontCell.appendChild(bar)
+        bar.style.top = '0'
+        bar.style.left = '0'
+        bar.style.right = '0'
+        bar.style.width = ''
         bar.style.borderRadius = '12px 12px 0 0'
       }
       // The stack is as tall as its TALLEST card, not as tall as the front one: otherwise
@@ -1874,7 +1912,7 @@ window.__ModuleLoader__.load({
           wantLeft.forEach((id, index) => {
             const el = cellOf(id)
             const at = cellAt(stack, index)
-            if (at !== el) stack.insertBefore(el, at || deckBarOf(stack) || null)
+            if (at !== el) stack.insertBefore(el, at || deckBarAnchor(stack) || null)
           })
         } else if (tray.leftStack && tray.leftStack.parentNode) {
           tray.leftStack.parentNode.removeChild(tray.leftStack)
@@ -1884,7 +1922,7 @@ window.__ModuleLoader__.load({
           wantRight.forEach((id, index) => {
             const el = cellOf(id)
             const at = cellAt(bandEl, index)
-            if (at !== el) bandEl.insertBefore(el, at || deckBarOf(bandEl) || null)
+            if (at !== el) bandEl.insertBefore(el, at || deckBarAnchor(bandEl) || null)
           })
         }
         // B: right-side cards live in the stack that the panel section rendered. While the
@@ -1895,7 +1933,7 @@ window.__ModuleLoader__.load({
           wantRight.forEach((id, index) => {
             const el = cellOf(id)
             const at = cellAt(bEl, index)
-            if (at !== el) bEl.insertBefore(el, at || deckBarOf(bEl) || null)
+            if (at !== el) bEl.insertBefore(el, at || deckBarAnchor(bEl) || null)
           })
         }
         // Deck last: it needs the cells already in their containers to measure the front
