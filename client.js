@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.4.0'
+    const VERSION = '1.5.0'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     // Dock style (A = side band, B = a section inside the host session panel). Stored beside
@@ -97,6 +97,7 @@ window.__ModuleLoader__.load({
       restoreDefaults: '恢复默认布局',
       toBand: '切回右侧悬浮栏（A）',
       btnToPanel: '收进会话面板', btnToBand: '放回右侧悬浮栏',
+      deckTip: '堆叠 / 并列', panelShow: '显示会话面板', panelHide: '隐藏会话面板',
     }
     const en = { bandUnavailable: 'No conversation on this page',
       empty: 'No panels yet', toLeft: 'Move to the left panel', toRight: 'Move to the right panel',
@@ -121,6 +122,7 @@ window.__ModuleLoader__.load({
       restoreDefaults: 'Restore default layout',
       toBand: 'Switch back to floating rail (A)',
       btnToPanel: 'Move into the session panel', btnToBand: 'Move back to the floating rail',
+      deckTip: 'Stack / side by side', panelShow: 'Show session panel', panelHide: 'Hide session panel',
     }
     let T = (key) => key
 
@@ -488,7 +490,6 @@ window.__ModuleLoader__.load({
         type: 'button',
         'data-panel-dock-style-toggle': direction,
         'aria-label': label,
-        title: label,
         onClick: (event) => {
           event.preventDefault()
           event.stopPropagation()
@@ -1298,8 +1299,7 @@ window.__ModuleLoader__.load({
       bar.setAttribute('data-panel-dock-deck-bar', '')
       bar.setAttribute('role', 'button')
       bar.setAttribute('tabindex', '-1')
-      bar.setAttribute('aria-label', '堆叠 / 并列')
-      bar.setAttribute('title', '堆叠 / 并列')
+      bar.setAttribute('aria-label', T('deckTip'))
       bar.appendChild(document.createElement('i'))
       bar.appendChild(document.createElement('i'))
       bar.appendChild(document.createElement('i'))
@@ -2409,6 +2409,126 @@ window.__ModuleLoader__.load({
     // worse than one that merely looks solid. Hovering dims it to show what it covers;
     // it stays hit-testable (click-through is self-contradictory in CSS: an element
     // that ignores the pointer can never observe hover, so it would flicker).
+    // ---- dock hover cards (1.5.0) ------------------------------------------------------
+    // Native title tooltips (and the host's own small bubble) are anchored on the pointer:
+    // they cover the control being inspected and the pointer sits on top of their text.
+    // The dock's own controls get one rounded card placed beside the card or rail instead,
+    // clear of both the hovered control and the cursor. The host session-panel toggle is
+    // included: its bubble is hidden only while our card for that button is showing.
+    const HOST_TIP_HIDE_ATTR = 'data-pd-hide-host-tip'
+    function installDockTips() {
+      if (typeof document === 'undefined' || typeof window === 'undefined') return undefined
+      const tip = document.createElement('div')
+      tip.setAttribute('data-pd-dock-tip', '')
+      tip.setAttribute('role', 'tooltip')
+      tip.setAttribute('aria-hidden', 'true')
+      Object.assign(tip.style, {
+        position: 'fixed', left: '0px', top: '0px', zIndex: '2147483000',
+        display: 'none', boxSizing: 'border-box', maxWidth: '340px',
+        padding: '9px 13px', borderRadius: '12px',
+        background: 'linear-gradient(180deg, #252b34 0%, #1d222a 100%)',
+        color: '#eef2f7', border: '1px solid rgba(255,255,255,0.13)',
+        boxShadow: '0 12px 30px rgba(0,0,0,0.50), 0 2px 8px rgba(0,0,0,0.35)',
+        font: '500 12px/1.45 system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif',
+        letterSpacing: '0.005em', whiteSpace: 'nowrap', pointerEvents: 'none', userSelect: 'none',
+        colorScheme: 'dark',
+      })
+      document.body.appendChild(tip)
+      let active = null, timer = 0, shown = false
+      const place = () => {
+        if (!active || !tip.isConnected) return
+        const r = active.getBoundingClientRect()
+        const w = tip.offsetWidth, h = tip.offsetHeight
+        const vw = window.innerWidth || 1280, vh = window.innerHeight || 720
+        const margin = 8, gap = 10
+        let box = r
+        if (active.hasAttribute('data-panel-dock-style-toggle')) {
+          const frame = active.closest('[data-panel-dock-frame]')
+          if (frame) box = frame.getBoundingClientRect()
+        }
+        const toLeft = box.left + box.width / 2 > vw / 2
+        let left = toLeft ? box.left - gap - w : box.right + gap
+        let top = r.top + r.height / 2 - h / 2
+        if (left < margin || left + w > vw - margin) {
+          // No room beside the card: fall back above/below the control, never over it.
+          left = Math.min(Math.max(r.left + r.width / 2 - w / 2, margin), Math.max(margin, vw - w - margin))
+          const below = r.bottom + gap
+          top = below + h <= vh - margin ? below : r.top - gap - h
+        }
+        top = Math.min(Math.max(top, margin), Math.max(margin, vh - h - margin))
+        tip.style.left = Math.round(left) + 'px'
+        tip.style.top = Math.round(top) + 'px'
+      }
+      const hide = () => {
+        if (timer) { clearTimeout(timer); timer = 0 }
+        if (!shown && !active) return
+        active = null; shown = false
+        tip.style.display = 'none'
+        try { document.documentElement.removeAttribute(HOST_TIP_HIDE_ATTR) } catch {}
+      }
+      const labelFor = (el) => {
+        if (el.hasAttribute('data-panel-dock-deck-bar')) return T('deckTip')
+        if (el.hasAttribute('data-panel-dock-style-toggle')) {
+          return T(el.getAttribute('data-panel-dock-style-toggle') === 'down' ? 'btnToBand' : 'btnToPanel')
+        }
+        if (el.hasAttribute('data-session-panel-toggle')) {
+          return T(el.getAttribute('aria-expanded') === 'true' ? 'panelHide' : 'panelShow')
+        }
+        return ''
+      }
+      const targetOf = (node) => (node && node.closest ? node.closest('[data-panel-dock-deck-bar],[data-panel-dock-style-toggle],[data-session-panel-toggle]') : null)
+      const onOver = (event) => {
+        const el = targetOf(event.target)
+        if (!el || el === active) return
+        if (shown) hide()
+        if (timer) { clearTimeout(timer); timer = 0 }
+        active = el
+        timer = setTimeout(() => {
+          timer = 0
+          if (!active || !active.isConnected) return
+          const text = labelFor(active)
+          if (!text) { active = null; return }
+          tip.textContent = text
+          if (active.hasAttribute('data-session-panel-toggle')) {
+            try { document.documentElement.setAttribute(HOST_TIP_HIDE_ATTR, '') } catch {}
+          }
+          tip.style.display = 'block'
+          place()
+          shown = true
+        }, 130)
+      }
+      const onOut = (event) => {
+        if (!active) return
+        const to = event.relatedTarget
+        if (to && active.contains(to)) return
+        hide()
+      }
+      const onKey = (event) => { if (event.key === 'Escape') hide() }
+      // Clicking/pressing the control dismisses its card at once: a stale '显示会话面板' must
+      // not stay up after the panel has opened, nor a '收进会话面板' after the style flipped.
+      const onDown = (event) => { if (active && (active === event.target || active.contains(event.target))) hide() }
+      document.addEventListener('pointerdown', onDown, true)
+      document.addEventListener('pointerover', onOver, true)
+      document.addEventListener('pointerout', onOut, true)
+      document.addEventListener('focusin', onOver, true)
+      document.addEventListener('focusout', onOut, true)
+      window.addEventListener('scroll', hide, true)
+      window.addEventListener('resize', hide)
+      document.addEventListener('keydown', onKey, true)
+      return () => {
+        hide()
+        document.removeEventListener('pointerdown', onDown, true)
+        document.removeEventListener('pointerover', onOver, true)
+        document.removeEventListener('pointerout', onOut, true)
+        document.removeEventListener('focusin', onOver, true)
+        document.removeEventListener('focusout', onOut, true)
+        window.removeEventListener('scroll', hide, true)
+        window.removeEventListener('resize', hide)
+        document.removeEventListener('keydown', onKey, true)
+        try { tip.remove() } catch {}
+      }
+    }
+
     const BAND_CSS = [
       // Hover used to fade the whole card to 45%, text included. Only the surface goes
       // translucent now: the content stays at full opacity, so the card reads as glass
@@ -2644,6 +2764,8 @@ window.__ModuleLoader__.load({
       'html[data-pd-panel-hint] [data-session-panel-toggle]::after{content:"";position:absolute;top:2px;right:2px;width:9px;height:9px;border-radius:50%;box-sizing:border-box;background:#ff9500;border:1.5px solid #14171c;pointer-events:none;z-index:2;animation:pd-panel-hint-ping 1.25s ease-out 3;}',
       '@keyframes pd-panel-hint-ping{0%{box-shadow:0 0 0 0 rgba(255,149,0,.70)}70%{box-shadow:0 0 0 7px rgba(255,149,0,0)}100%{box-shadow:0 0 0 0 rgba(255,149,0,0)}}',
       '@media (prefers-reduced-motion: reduce){html[data-pd-panel-hint] [data-session-panel-toggle]::after{animation:none;box-shadow:0 0 0 2px rgba(255,149,0,.35);}}',
+      // 1.5.0: while the dock's rounded hover card for the host session-panel toggle is shown, hide the host bubble.
+      'html[data-pd-hide-host-tip] [role="tooltip"]:not([data-pd-dock-tip]){display:none !important;}',
     ].join('')
     function apply(ctx) {
       ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-panel-dock: locale')
@@ -2664,6 +2786,7 @@ window.__ModuleLoader__.load({
         document.head.appendChild(style)
         return () => { try { style.remove() } catch {} }
       }, 'dsh-panel-dock: band css')
+      ctx.effect(() => installDockTips(), 'dsh-panel-dock: dock hover cards')
       T = ctx.locale.bind(NS)
       // The tray keeps cards mounted when they change hosts; without portals the dock
       // falls back to rendering each host directly (0.3.x behaviour, cards remount).

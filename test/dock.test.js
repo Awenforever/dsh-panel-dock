@@ -314,7 +314,7 @@ test('style B: dock cards as a host session-panel section, with an A/B switch (1
 
 test('1.4.0: moving a card right while the session panel is closed flags the session-panel toggle until it opens', () => {
   const src = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
-  assert.match(src, /const VERSION = '1\.4\.0'/);
+  assert.match(src, /const VERSION = '1\.5\.0'/);
   assert.match(src, /function showPanelHint\(\)[\s\S]*?setAttribute\('data-pd-panel-hint', ''\)/);
   assert.match(src, /function clearPanelHint\(\)[\s\S]*?removeAttribute\('data-pd-panel-hint'\)/);
   assert.match(src, /if \(next === 'right' && previous !== 'right' && !hostPanelOn\(\)\) showPanelHint\(\)/);
@@ -323,4 +323,16 @@ test('1.4.0: moving a card right while the session panel is closed flags the ses
   assert.match(src, /panelHintPoll = setInterval\(\(\) => \{ try \{ if \(hostPanelOn\(\)\) clearPanelHint\(\) \} catch \{\} \}, 180\)/);
   assert.match(src, /resetLayoutDefaults\(\)[\s\S]*?clearPanelHint\(\)/);
   assert.match(src, /\[data-panel-dock-frame\] :is\(\[data-ustc-position-toggle\],\[data-loci-position-toggle\],\[data-codex-advisor-position-toggle\]\)\{position:relative;z-index:410\}/);
+});
+
+test('1.5.0: dock controls and the host session-panel toggle use rounded, cursor-clear hover cards', () => {
+  const src = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  assert.match(src, /function installDockTips\(\)/);
+  assert.match(src, /borderRadius: '?12px'?/);
+  assert.match(src, /data-pd-dock-tip/);
+  assert.match(src, /html\[data-pd-hide-host-tip\] \[role="tooltip"\]:not\(\[data-pd-dock-tip\]\)\{display:none !important;\}/);
+  assert.match(src, /let left = toLeft \? box\.left - gap - w : box\.right \+ gap/);
+  assert.doesNotMatch(src, /bar\.setAttribute\('title', '堆叠 \/ 并列'\)/, 'deck bar no longer relies on a native title tooltip');
+  assert.match(src, /deckTip: '堆叠 \/ 并列', panelShow: '显示会话面板', panelHide: '隐藏会话面板'/);
+  assert.match(src, /ctx\.effect\(\(\) => installDockTips\(\), 'dsh-panel-dock: dock hover cards'\)/);
 });

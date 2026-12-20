@@ -132,6 +132,12 @@ The settings section is deliberately small and has three layers:
 - Card side-toggle buttons (`data-ustc-position-toggle`, `data-loci-position-toggle`, `data-codex-advisor-position-toggle`) sit at `z-index:410` inside their frame, above the stacked deck pull bar (`z-index:400`). Reaching a card logo from above no longer opens the bar over the logo and swallows the click.
 - Contract tests cover both behaviours in `test/dock.test.js`.
 
+### Dock hover cards (1.5.0)
+
+- The stacked-deck pull bar (`堆叠 / 并列`), the bottom quick-style arrow (`收进会话面板` / `放回右侧悬浮栏`), and the host session-panel toggle now use a shared rounded hover card (12px radius, dark glass) rendered by the dock, instead of native rectangular `title` tooltips or the host's own small bubble.
+- Placement: the card sits 10px beside the owning card or rail (`[data-panel-dock-frame]` / bar edge), vertically centred on the hovered control, and flips side or falls back below when there is no room. It never covers the hovered control or row and the pointer never overlaps its text. The host session-panel bubble is hidden only while the dock's card for that button is visible; clicking a control dismisses its card immediately so the label cannot go stale.
+- Tests in `test/dock.test.js` cover the 1.5.0 contract (17 pass).
+
 All copy is registered through the host locale (`ctx.locale.register(NS, { zh, en })`) and rendered
 with the bound `T()`. There is **no language button, no language preference and no extra storage
 key**: switching the host language re-renders the section heading, option names, preview labels,
