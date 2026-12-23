@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.5.1'
+    const VERSION = '1.6.0'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     // Dock style (A = side band, B = a section inside the host session panel). Stored beside
@@ -1534,7 +1534,10 @@ window.__ModuleLoader__.load({
           bar.style.width = ''
         }
         container.style.overflowY = ''
-        container.style.flex = ''
+        // The left stack is a full-width flex item of the host's footer action row; only
+        // the strip/other containers drop their flex override on leaving the deck.
+        if (container.hasAttribute('data-panel-dock-left')) container.style.setProperty('flex', '0 0 100%', 'important')
+        else container.style.flex = ''
         container.style.minHeight = ''
         // Leaving the deck must undo EVERY inline style the deck pass writes (see resetDeckCell).
         for (const id of ids) resetDeckCell(tray.cells.get(id))
@@ -1750,9 +1753,10 @@ window.__ModuleLoader__.load({
       container.style.height = total > 0 ? (capped ? room : total) + 'px' : ''
       container.style.overflowY = capped ? 'auto' : ''
       watchDeckCells(container)
-      // The sidebar stack is a flex child sized to 100%; with an explicit height it has
-      // to opt out or the host's basis wins.
-      container.style.flex = container.hasAttribute('data-panel-dock-left') ? '0 0 auto' : ''
+      // The sidebar stack is a flex child sized to 100%; with an explicit height it still
+      // keeps its full-line flex claim (1.6.0: inline-!important so no co-tenant can shrink it).
+      if (container.hasAttribute('data-panel-dock-left')) container.style.setProperty('flex', '0 0 100%', 'important')
+      else container.style.flex = ''
       // The new front card is measured before its un-clipped paint settles; without these
       // two follow-ups a tall card stayed visually cut until an unrelated resize.
       if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => refreshDeckHeight(container))
@@ -1767,6 +1771,9 @@ window.__ModuleLoader__.load({
           'display:flex', 'flex-direction:column', 'gap:' + STACK_GAP + 'px',
           'flex:0 0 100%', 'width:100%', 'min-width:0', 'box-sizing:border-box',
         ].join(';')
+        // 1.6.0: claim the full footer line at inline-!important strength, so neither the
+        // host nor any co-tenant's stylesheet can shrink the stack back into their row.
+        for (const [key, value] of [['flex', '0 0 100%'], ['width', '100%'], ['max-width', '100%'], ['min-width', '0']]) el.style.setProperty(key, value, 'important')
         tray.leftStack = el
       }
       return tray.leftStack
@@ -1792,13 +1799,76 @@ window.__ModuleLoader__.load({
       return over
     }
 
+    // ---- shared footer lane (1.6.0) ----------------------------------------------------
+    // The host renders `sidebar.footer.action` as one horizontal flex row (no wrap, no
+    // gap). Other plugins — installed or not, cooperating or not — put their own entries
+    // into that same slot (a "Mobile access" button, chips, icons…). The dock's left cards
+    // are full-width blocks, so sharing that row squeezed them to whatever was left over
+    // (measured: 142.7px beside a 101.3px button, cards clipped/overflowing).
+    //
+    // The dock owns its stack's placement, so it settles the lane unilaterally instead of
+    // asking co-tenants to yield: as soon as the left stack is mounted, mark the first
+    // laid-out row ancestor of our slot as a wrapping row. Every occupant then takes the
+    // line it needs; the stack itself claims a full line (flex-basis 100% + the stylesheet
+    // guard in BAND_CSS, so even a co-tenant's `> * { flex: … !important }` cannot squeeze
+    // it). This is structural: no plugin ids/classes are read, any number of arbitrary
+    // sibling entries is handled, and the host row is restored the moment the dock leaves.
+    let footerHost = null
+    let footerHostSaved = null
+    function releaseFooterHost() {
+      if (!footerHost) return
+      const el = footerHost
+      try {
+        el.removeAttribute('data-panel-dock-footer-host')
+        if (footerHostSaved) {
+          for (const key of Object.keys(footerHostSaved)) {
+            const prev = footerHostSaved[key]
+            if (prev.value) el.style.setProperty(key, prev.value, prev.priority)
+            else el.style.removeProperty(key)
+          }
+        }
+      } catch {}
+      footerHost = null
+      footerHostSaved = null
+    }
+    function syncFooterHost(active) {
+      if (typeof document === 'undefined') return
+      let row = null
+      if (active && tray.leftStack && tray.leftStack.parentNode) {
+        // Slot outlets are `display: contents` shells with no box; climb to the first
+        // ancestor that actually lays out, and adopt it only if it is a flex row.
+        let node = tray.leftStack
+        for (let i = 0; i < 16 && node && node !== document.body; i++) {
+          const parent = node.parentElement
+          if (!parent) break
+          const cs = getComputedStyle(parent)
+          if (cs.display === 'contents') { node = parent; continue }
+          if ((cs.display === 'flex' || cs.display === 'inline-flex') && cs.flexDirection.indexOf('row') === 0) row = parent
+          break
+        }
+      }
+      if (row === footerHost) return
+      releaseFooterHost()
+      if (!row) return
+      footerHost = row
+      footerHostSaved = {}
+      for (const [key, value] of [['flex-wrap', 'wrap'], ['row-gap', '4px']]) {
+        footerHostSaved[key] = { value: row.style.getPropertyValue(key), priority: row.style.getPropertyPriority(key) }
+        row.style.setProperty(key, value, 'important')
+      }
+      row.setAttribute('data-panel-dock-footer-host', '')
+    }
+
     // The sidebar half is only a placeholder: the tray moves the cell containers in.
     function LeftSlot() {
       const ref = React.useRef(null)
       React.useEffect(() => {
         tray.leftSlot = ref.current
         if (tray.poke) tray.poke()
-        return () => { if (tray.leftSlot === ref.current) tray.leftSlot = null }
+        return () => {
+          if (tray.leftSlot === ref.current) tray.leftSlot = null
+          releaseFooterHost()
+        }
       }, [])
       return h('div', { 'data-panel-dock-left-slot': '', ref, style: { display: 'contents' } })
     }
@@ -1917,6 +1987,9 @@ window.__ModuleLoader__.load({
         } else if (tray.leftStack && tray.leftStack.parentNode) {
           tray.leftStack.parentNode.removeChild(tray.leftStack)
         }
+        // Claim / release the shared footer lane to match: active only while our left
+        // stack is actually mounted in the host footer, never when every card is on the right.
+        syncFooterHost(Boolean(wantLeft.length && tray.leftStack && tray.leftStack.parentNode))
         const bandEl = band.current
         if (bandEl) {
           wantRight.forEach((id, index) => {
@@ -1987,6 +2060,7 @@ window.__ModuleLoader__.load({
         tray.cells.clear()
         if (tray.leftStack && tray.leftStack.parentNode) tray.leftStack.parentNode.removeChild(tray.leftStack)
         tray.leftStack = null
+        releaseFooterHost()
         if (tray.portal && tray.portal.parentNode) tray.portal.parentNode.removeChild(tray.portal)
         tray.portal = null
       }, [])
@@ -2581,6 +2655,10 @@ window.__ModuleLoader__.load({
       '[data-panel-dock-strip]:not([data-panel-dock-deck]):not([data-panel-dock-sunk]) [data-panel-dock-cell]:hover > [data-panel-dock-frame]{',
       'background:color-mix(in srgb,var(--dsw-specific-sidebar-fill,#f9fafb) 34%,transparent) !important;',
       'border-color:transparent !important;box-shadow:none !important;}',
+      // 1.6.0 shared footer lane: while the dock has adopted the host footer row, its
+      // stack is always a full-width line of its own, whatever co-tenant plugins do or
+      // declare (their inline styles, generic `> * { flex… }` rules, etc.).
+      '[data-panel-dock-footer-host] [data-panel-dock-left]{flex:0 0 100% !important;width:100% !important;max-width:100% !important;min-width:0 !important;}',
       // ---- deck ----
       '[data-panel-dock-deck]{position:relative;transition:height 200ms cubic-bezier(.2,.8,.2,1)}',
       '[data-panel-dock-deck] > [data-panel-dock-cell]{position:absolute;left:0;right:0;top:0;',

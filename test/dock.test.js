@@ -314,7 +314,7 @@ test('style B: dock cards as a host session-panel section, with an A/B switch (1
 
 test('1.4.0: moving a card right while the session panel is closed flags the session-panel toggle until it opens', () => {
   const src = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
-  assert.match(src, /const VERSION = '1\.5\.1'/);
+  assert.match(src, /const VERSION = '1\.6\.0'/);
   assert.match(src, /function showPanelHint\(\)[\s\S]*?setAttribute\('data-pd-panel-hint', ''\)/);
   assert.match(src, /function clearPanelHint\(\)[\s\S]*?removeAttribute\('data-pd-panel-hint'\)/);
   assert.match(src, /if \(next === 'right' && previous !== 'right' && !hostPanelOn\(\)\) showPanelHint\(\)/);
@@ -358,4 +358,32 @@ test('1.5.1 (R15): deck bar shares the front card stacking context so card contr
   // The controls' rule stays at z-index 410 above the bar's 400 in the shared context.
   assert.match(src, /\[data-panel-dock-deck-bar\]\{--pd-chev:45deg;position:absolute;left:0;right:0;top:0;height:10px;',[\s\S]*?'z-index:400;/);
   assert.match(src, /\[data-panel-dock-frame\] :is\(\[data-ustc-position-toggle\],\[data-loci-position-toggle\],\[data-codex-advisor-position-toggle\]\)\{position:relative;z-index:410\}/);
+});
+
+test('1.6.0: the dock claims its own full-width footer lane regardless of third-party footer actions', () => {
+  const src = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  assert.match(src, /function releaseFooterHost\(\) \{[\s\S]*?el\.removeAttribute\('data-panel-dock-footer-host'\)/);
+  assert.match(src, /function syncFooterHost\(active\) \{/);
+  // Structural adoption: climb display:contents slot shells to the first laid-out ancestor
+  // and only adopt a flex row; never match a plugin id, class or attribute.
+  assert.match(src, /cs\.display === 'contents'\) \{ node = parent; continue \}/);
+  assert.match(src, /\(cs\.display === 'flex' \|\| cs\.display === 'inline-flex'\) && cs\.flexDirection\.indexOf\('row'\) === 0\) row = parent/);
+  assert.match(src, /\[\['flex-wrap', 'wrap'\], \['row-gap', '4px'\]\]/);
+  assert.match(src, /row\.style\.setProperty\(key, value, 'important'\)/);
+  assert.match(src, /row\.setAttribute\('data-panel-dock-footer-host', ''\)/);
+  // Restores the host's previous inline declarations when the dock leaves the row.
+  assert.match(src, /if \(prev\.value\) el\.style\.setProperty\(key, prev\.value, prev\.priority\)\s*\n\s*else el\.style\.removeProperty\(key\)/);
+  // Claim only while the left stack is mounted; release when it is removed.
+  assert.match(src, /syncFooterHost\(Boolean\(wantLeft\.length && tray\.leftStack && tray\.leftStack\.parentNode\)\)/);
+  assert.match(src, /if \(tray\.leftSlot === ref\.current\) tray\.leftSlot = null\s*\n\s*releaseFooterHost\(\)/);
+  assert.match(src, /tray\.leftStack = null\s*\n\s*releaseFooterHost\(\)/);
+  // Stylesheet guard: under the adopted row the stack always owns a full line, even if a
+  // co-tenant writes inline flex rules or generic `> * { flex… !important }` declarations.
+  assert.match(src, /\[data-panel-dock-footer-host\] \[data-panel-dock-left\]\{flex:0 0 100% !important;width:100% !important;max-width:100% !important;min-width:0 !important;\}/);
+  // syncDeck must restore (not clear) the stack's full-width flex when leaving deck mode.
+  assert.match(src, /if \(container\.hasAttribute\('data-panel-dock-left'\)\) container\.style\.setProperty\('flex', '0 0 100%', 'important'\)\s*\n\s*else container\.style\.flex = ''/);
+  // Inline-!important claim on the stack itself: beats any co-tenant stylesheet !important.
+  assert.match(src, /for \(const \[key, value\] of \[\['flex', '0 0 100%'\], \['width', '100%'\], \['max-width', '100%'\], \['min-width', '0'\]\]\) el\.style\.setProperty\(key, value, 'important'\)/);
+  // No special-casing of any particular third-party plugin.
+  assert.doesNotMatch(src, /wtg9ga_|dsh-mobile|dsh-mobile-control/);
 });

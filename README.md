@@ -138,6 +138,17 @@ The settings section is deliberately small and has three layers:
 - Placement: the card sits 10px beside the owning card or rail (`[data-panel-dock-frame]` / bar edge), vertically centred on the hovered control, and flips side or falls back below when there is no room. It never covers the hovered control or row and the pointer never overlaps its text. The host session-panel bubble is hidden only while the dock's card for that button is visible; clicking a control dismisses its card immediately so the label cannot go stale.
 - Tests in `test/dock.test.js` cover the 1.5.0 contract (17 pass → 18 with 1.5.1).
 
+### Shared sidebar footer lane (1.6.0)
+
+The host renders `sidebar.footer.action` as **one horizontal flex row** (`display:flex`, no wrap, no gap) shared by every plugin that registers there. Installing another plugin that puts an entry in that slot — for example `dsh-mobile@0.9.19`'s 「移动访问」 button — used to squeeze the dock's left column into the remaining width (measured on invictus: stack 142.7px beside a 101.3px button, card content clipped/overflowing over the footer).
+
+The dock now settles that shared lane **unilaterally**, without needing any co-tenant's cooperation, declaration or release intent:
+
+- **Structural adoption.** When (and only when) the left stack is mounted, `syncFooterHost` climbs from the stack through `display:contents` slot outlets to the first laid-out ancestor. If that ancestor is a flex row (`display:flex|inline-flex`, `flex-direction` starting with `row`), it is marked `data-panel-dock-footer-host` and given inline-`!important` `flex-wrap: wrap` and `row-gap: 4px`. No plugin id, class name or data attribute of any co-tenant is read or required.
+- **A full line of its own.** The stack claims `flex: 0 0 100%; width: 100%; max-width: 100%; min-width: 0` at inline-`!important` strength (plus a `[data-panel-dock-footer-host] [data-panel-dock-left]` stylesheet guard). Any number of arbitrary siblings — fixed buttons, icon-only buttons, full-width wrappers, `order` values — wraps onto its own line(s); the stack can never be squeezed or pushed off its line, even by a co-tenant's `flex … !important` rule.
+- **Reversible and scoped.** Moving every left card to the right (or unmounting the dock) removes the attribute and restores the host row's previous inline `flex-wrap`/`row-gap` values; moving a card back re-adopts the row. Leaving/entering stacked deck mode re-applies the stack's full-line flex claim instead of clearing it.
+- **No special-casing.** A co-tenant that watches the row (e.g. a capacity contract that notices a wrapped host) may adapt its own form; the dock neither depends on that nor changes for it. Verified on valentines rc.4 with `dsh-mobile@0.9.19`: 「移动访问」 stays on its own line in its 42px label form, the dock stack takes its own full-width line (264px, cards 244px inner, `scrollWidth == clientWidth`), and with the only additional stylesheet `[data-panel-dock-footer-host] [data-panel-dock-left]{flex:0 1 auto !important; width:50% !important}` plus manually injected generic tenants (icon button first, 3-button block last), the stack still computed 264px full width; with all cards moved right the row attribute was gone (`flex-wrap` back to `nowrap`) and the host returned to its single-occupant layout.
+
 ### Deck-on layering fix (1.5.1, R15 closed)
 
 - In deck-on (stacked) mode `syncDeck` gives every cell `transform` + inline `z-index: 200 - position`, so the cell is its own stacking context. The bar (z-index 400), as a child of the container, painted above the whole front cell and trapped its side-toggle controls (z-index 410) inside — the expanded bar intercepted clicks aimed at the front card's top-left side toggle.
@@ -451,7 +462,7 @@ shown there; its one dock-owned page is the Settings → Panel dock section desc
 
 ### Supported hosts
 
-| Host | Version | Status (dsh-panel-dock 1.5.1: host rendering rows verified on 1.2.1–1.2.2; settings page redesign + host-locale following verified on 1.3.0 rc.4; 1.4.0 orange hint + 1.5.0 hover cards verified on rc.4 testbench 2026-12-20; R15 deck-on layering fixed in 1.5.1 and verified on rc.4 testbench) |
+| Host | Version | Status (dsh-panel-dock 1.6.0: host rendering rows verified on 1.2.1–1.2.2; settings page redesign + host-locale following verified on 1.3.0 rc.4; 1.4.0 orange hint + 1.5.0 hover cards verified on rc.4 testbench 2026-12-20; R15 deck-on layering fixed in 1.5.1 and verified on rc.4 testbench; 1.6.0 shared sidebar-footer lane verified on valentines rc.4 testbench with dsh-mobile@0.9.19 + generic injected co-tenants, and on invictus live) |
 |---|---|---|
 | DeepSeek Harness Desktop | 0.3.0-rc.2 | **Verified** on invictus live (A/B round-trip, hover tab, panel hide/show, deck, light/dark; console 0 errors). |
 | DeepSeek Harness Desktop | 0.3.0-rc.3 | **Verified** through real TokenWorks 0.3.3 (same bundled DSH rc.3): A → B → A round-trip, cards keep state, console 0 errors, no rc.3 `RangeError` with Codex Advisor 0.11.17. |
@@ -570,6 +581,30 @@ Live invictus (DSH 0.3.0-rc.4, desktop CDP 15639): after installing 1.5.1 (`^1.5
 `sha512-0dH4wrWkmVchtTt0KzukGGQrYu8TyssmMz5EtZ7OMx3jhoFsQukPsWrlPG4e6uoAs6/1MsSeHIjVcQ2W1R+3xg==`) HMR
 applied without restart: `window.__dshPanelDock.version === '1.5.1'`, gen 3, style b, supported true,
 panels `loci-memory / ustc-quota / codex-advisor` @right:b, console `[]`. Release tag `v1.5.1` @ `c8d530d`.
+
+dsh-panel-dock 1.6.0 evidence (2026-12-24, `valentines` DSH 0.3.0-rc.4 commit 63fc956 in the
+`dsh-testbench` instance `dock-160` with `dsh-mobile@0.9.19`, `dsh-loci@8.5.0`,
+`dsh-ustc-quota@3.30.2` and this package; headless Edge over SSH, 1656×1050 light): before the fix
+the same stack in the live invictus app was 142.7px wide beside the 101.3px 「移动访问」 button.
+With 1.6.0, `[data-panel-dock-footer-host]` is the host footer action row (`flex-wrap: wrap`,
+`row-gap: 4px`, both inline-`important`); its flex items are 「移动访问」 at `x10 y671.6 102×42`
+(label form, `is-shared`) and the dock stack at `x8 y721.6 264×270.4`, `flex: 0 0 100%`,
+`max-width: 100%` (own full line, 8px below the button). Cards: `ustc-quota` 264×198.8 with inner
+244 wide (`scrollWidth == clientWidth == 262/244`), `loci-memory` 264×65.6 inner 244. Foot area
+ends at y992 inside the 1050 viewport. All cards moved right: `adopted` false, row `flex-wrap`
+empty (back to host default nowrap), height 50px with only the single-occupant button 260×42;
+moving them back left re-adopts the row and restores stack 264px. Generic co-tenants injected
+into the same row without any contract (an icon-only button with `order:-1`, a 3-button full-width
+block appended last, plus a hostile stylesheet trying `[data-panel-dock-footer-host]
+[data-panel-dock-left]{flex:0 1 auto !important;width:50% !important;max-width:50% !important}`):
+row 264×362.4; first line = icon button (36×36 at x10) + 「移动访问」 (102×42 at x50); dock stack
+still 264×270.4 at `y441.6..712` on its own line (`flex: 0 0 100%`), injected 3-button block
+264×34 at `y716..750` on the next line — no overlaps, cards still 262/244 with no overflow.
+Deck on/off in the wrapped lane keeps stack width 264px (`flex: 0 0 100%`) and height driven by
+the deck layout. Console: 0 dock/uncaught/unhandled errors. Screenshots in project scratch:
+`bench160-02-clean.png` (clean with 移动访问 + full-width cards), `bench160-03-all-right-release.png`,
+`bench160-04-back-left-adopt.png`, `bench160-05-generic-tenants.png`, `bench160-06-deck-on.png`.
+Evidence logs: `bench160-lane-1.txt`, `bench160-lane-injected.txt`, `bench160-03.txt`, `bench160-06.txt`.
 
 ## License
 
