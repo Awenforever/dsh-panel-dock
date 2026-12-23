@@ -605,6 +605,15 @@ the deck layout. Console: 0 dock/uncaught/unhandled errors. Screenshots in proje
 `bench160-02-clean.png` (clean with 移动访问 + full-width cards), `bench160-03-all-right-release.png`,
 `bench160-04-back-left-adopt.png`, `bench160-05-generic-tenants.png`, `bench160-06-deck-on.png`.
 Evidence logs: `bench160-lane-1.txt`, `bench160-lane-injected.txt`, `bench160-03.txt`, `bench160-06.txt`.
+Live invictus after HMR (1.6.0, gen 2, style B; DSH 0.3.0-rc.4; npm tarball 70409 B, integrity
+`sha512-12X8YKSxqB5OD2nls6P3WreShU/HzY6qRBsk55LZthctWNv8V1Ng6975hQedhKgg2H8v3AJYIfM2mn9MVhSnow==`,
+profile `^1.6.0`; release tag `v1.6.0` @ `cd5fd4f`): footer row `.wtg9ga_footerActions`
+`x8 y1093.8 248×271.5`, inline `flex-wrap: wrap !important` / `row-gap: 4px !important`; 「移动访问」
+`x10 y1097.8 101.3×42` (`is-shared`, label form) on its own line; dock stack `x8 y1147.8 248×217.5`,
+`flex: 0 0 100%`, width 248px, `max-width: 100%` (was `x113.3 142.7` wide before the fix); the only
+left card `ustc-quota` 248×217.5, inner 228.7×198.2, `scrollWidth == clientWidth == 247/229`; footer
+ends at y1417.3 inside the 1423 viewport with the settings row (52px) below; console `[]`. Screenshot:
+`live-160-fixed.png`.
 
 ## License
 
