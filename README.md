@@ -462,11 +462,12 @@ shown there; its one dock-owned page is the Settings → Panel dock section desc
 
 ### Supported hosts
 
-| Host | Version | Status (dsh-panel-dock 1.6.0: host rendering rows verified on 1.2.1–1.2.2; settings page redesign + host-locale following verified on 1.3.0 rc.4; 1.4.0 orange hint + 1.5.0 hover cards verified on rc.4 testbench 2026-12-20; R15 deck-on layering fixed in 1.5.1 and verified on rc.4 testbench; 1.6.0 shared sidebar-footer lane verified on valentines rc.4 testbench with dsh-mobile@0.9.19 + generic injected co-tenants, and on invictus live) |
+| Host | Version | Status (dsh-panel-dock 1.6.0: host rendering rows verified on 1.2.1–1.2.2; settings page redesign + host-locale following verified on 1.3.0 rc.4; 1.4.0 orange hint + 1.5.0 hover cards verified on rc.4 testbench 2026-12-20; R15 deck-on layering fixed in 1.5.1 and verified on rc.4 testbench; 1.6.0 shared sidebar-footer lane verified on valentines rc.4 testbench with dsh-mobile@0.9.19 + generic injected co-tenants, and on invictus live; **1.6.0 re-verified on valentines rc.5 (0.3.0-rc.5, commit 2166715) 2026-12-24**) |
 |---|---|---|
 | DeepSeek Harness Desktop | 0.3.0-rc.2 | **Verified** on invictus live (A/B round-trip, hover tab, panel hide/show, deck, light/dark; console 0 errors). |
 | DeepSeek Harness Desktop | 0.3.0-rc.3 | **Verified** through real TokenWorks 0.3.3 (same bundled DSH rc.3): A → B → A round-trip, cards keep state, console 0 errors, no rc.3 `RangeError` with Codex Advisor 0.11.17. |
 | DeepSeek Harness Desktop | 0.3.0-rc.4 | **Verified** on valentines (DSH 0.3.0-rc.4, commit 63fc956; 2026-12-18, Web profile): `boot 0.3.0-rc.4`, panel-dock 1.2.1 `styleSupported()=true`, A → B → A round-trip with hover-revealed tab and gradient dividers; cards stay connected; no plugin console errors. Static diff rc.3→rc.4 of the host `dsh-client-ui-session-panel` package differs only in `package.json` version (contract markers unchanged). |
+| DeepSeek Harness Desktop | 0.3.0-rc.5 | **Verified — compatible** on valentines rc.5 (`boot 0.3.0-rc.5`, commit `2166715`; 2026-12-24; testbench instance `dock-165` installed from npm `dsh-panel-dock@1.6.0` + `dsh-mobile@0.9.19` + `dsh-loci@8.5.0`; DSH 0.3.0-rc.5 template). `[data-dsh-panel-dock]` present (`band-hover`), `window.__dshPanelDock.version=1.6.0`, gen 1, `styleSupported()=true`, `aside=docked`; real clicks moved loci-memory left→right (`x1341 y168 300×64` strip), style toggle A→B→A: B put the card in the app panel section (`x1349 y191 284×60`, aside height 74→175→74) and returned A identically; shared footer lane adopted (`flex-wrap:wrap`, `row-gap:4px`) with 「移动访问」 `x10 y634.4 102×42` on its own line and dock stack `x8 y684.4 264×65.6` full-width (`flex:0 0 100%`) below; 0 console errors. Unit tests 19/19 at `f0b7a6f`. Static diff rc.4→rc.5 of npm host packages: `dsh-client-ui-session-panel` (95 files), `dsh-client-ui-settings` (53) and `dsh-client-ui-primitives` (664) differ only in `package.json`; `dsh-client-ui-sidebar` differs only in `lib/client.js`'s `localBuildVersion` string (`0.3.0-rc.4-63fc956` → `0.3.0-rc.5-2166715`). `engines.dsh` accepts rc.5. invictus itself stayed rc.4 (host upgrade is the user's own action). |
 | TokenWorks (词元工坊) | 0.3.3 (DSH 0.3.0-rc.3, commit 181d685) | **Verified with an overlay-panel caveat**: in the real app (profile `desktop`, window 1280×820) open a conversation, then open the host 会话面板 toggle (overlay, 280px). Style A shows the right band under the panel's 环境 section; clicking the lowest card's up tab moves the three cards into the host section titled 插件 (flat rows, hover wash, `padding: 7px 6px`); the down tab moves them back to A. While the host session panel is closed the band is hidden by the panel-feature rule — open 会话面板 to show the dock. |
 | DeepSeek Harness Desktop | 0.2.x | Not re-verified on 1.2.1 (declared in `engines.dsh`; older-host runtime regression still open). |
 | TokenWorks | ≤ 0.3.2 | Not re-verified on 1.2.1 (earlier 1.1.x smoke only). |
@@ -614,6 +615,30 @@ profile `^1.6.0`; release tag `v1.6.0` @ `cd5fd4f`): footer row `.wtg9ga_footerA
 left card `ustc-quota` 248×217.5, inner 228.7×198.2, `scrollWidth == clientWidth == 247/229`; footer
 ends at y1417.3 inside the 1423 viewport with the settings row (52px) below; console `[]`. Screenshot:
 `live-160-fixed.png`.
+
+**DSH 0.3.0-rc.5 compatibility confirmation (2026-12-24, no code change needed).** Static: npm host
+packages rc.4 vs rc.5 — `dsh-client-ui-session-panel` (95 files), `dsh-client-ui-settings` (53),
+`dsh-client-ui-primitives` (664) differ only in `package.json`; `dsh-client-ui-sidebar` (55 files)
+differs only in `lib/client.js` `localBuildVersion` (`0.3.0-rc.4-63fc956` → `0.3.0-rc.5-2166715`).
+`package.json` engines `>=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0` accepts rc.5. Unit tests: 19/19
+at `f0b7a6f`. Real machine: valentines DSH 0.3.0-rc.5 (commit 2166715), fresh `dsh-testbench` instance
+`dock-165` (`dsh-panel-dock@1.6.0` from npm + `dsh-mobile@0.9.19` + `dsh-loci@8.5.0`; synthetic seeded
+session 「面板停靠 1.6.0 × rc.5 验收」; bench Edge via SSH): `boot 0.3.0-rc.5 / 2166715`,
+`[data-dsh-panel-dock]` present (`band-hover`), `version 1.6.0`, gen 1, `styleSupported() true`,
+`aside=docked`, synthetic session title shown, `loci-memory` card rendered inside dock
+(`x8 y926 264×66` initially on the left). Shared footer lane adopted: `flex-wrap: wrap`,
+`row-gap: 4px`, 「移动访问」 `x10 y634.4 102×42` line 1, dock stack `x8 y684.4 264×65.6` line 2
+(`flex: 0 0 100%`, `width: 264px`), card `scrollWidth == clientWidth == 262`. Real clicks:
+`[data-loci-position-toggle]` moved the card to the right band (`x1341 y168 300×64`, `style a`);
+`[data-panel-dock-style-toggle]` switched A→B (`style b`, aside height 175, `loci-memory@right>right:b`
+frame in the app panel section `x1349 y191 284×60`, toggle label back to 「放回右侧悬浮栏」); second
+real click returned to A (aside height 74, strip `x1341 y168 300×64`), identical to before. Console
+0 errors/uncaught/unhandled. Bench Edge is `(hover:none)`, so hover-reveal/tooltip states were not the
+subject of this rc.5 pass (logic unchanged since 1.5.0/1.5.1 rc.4 verification). Artifacts:
+`.scratch/panel-dock-030/{bench165-boot.txt,bench165-lane.txt,bench165-ab.txt}`,
+`bench165-01-home-raw.png`, `bench165-02-a-right.png`, `bench165-03-b.png`, `bench165-04-a-back.png`;
+static comparator `rc5-static-compare.cjs` + `rc5-static/`. Instance `dock-165` stopped and deleted;
+dsh-mobile/dsh-loci untouched; invictus DSH left at rc.4.
 
 ## License
 
