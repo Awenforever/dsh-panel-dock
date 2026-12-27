@@ -713,6 +713,17 @@ dsh-mobile/dsh-loci untouched; invictus DSH left at rc.4.
   valentines-tested candidate), `dock-core.js` `f4d3ade062b8c6db`, `index.js` `55bd17c756e76765`
   and `README.md` identical; `package.json` semantically identical (version 1.7.0, engines above).
   invictus install is handed to agent-0004; invictus DSH remains rc.5 until the user upgrades it.
+- **invictus rc.5 install (agent-0004, 2026-12-27):** `dsh-panel-dock` removed (1.6.0) then
+  `install_bundle dsh-panel-dock@1.7.0`: `applied warnings=[]`, exit 0; `include:panel-dock`
+  `enabled=true`, `fiberPhase=active`; CDP on the current page reads
+  `window.__dshPanelDock.version === "1.7.0"` with boot `0.3.0-rc.5/2166715` (no restart, no manual
+  reload — hot-applied); deps 25/bundles 31 unchanged. Local files confirm profile dep and installed
+  package `1.7.0`, installed `client.js` sha256 prefix `9f2c1228c15ed331` matching the published
+  tarball. No visual/interaction re-test on invictus (valentines rc.1 covers that; invictus checked
+  for gate + hot-load + version only). **DSH 0.4.0-rc.1 upgrade timing is deferred** to agent-0004's
+  unified notice: its oomfix 0.4 variant (`0.4.0-rc.1-local.1`) is not yet fully validated on
+  valentines rc.1 and would BLOCK the upgrade today; do not upgrade immediately. After the user
+  upgrades, agent-0004 and agent-0017 will re-check 1.7.0's `data-pd-host04`/cards on invictus.
 
 ## License
 
