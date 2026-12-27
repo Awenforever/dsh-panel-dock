@@ -138,6 +138,36 @@ The settings section is deliberately small and has three layers:
 - Placement: the card sits 10px beside the owning card or rail (`[data-panel-dock-frame]` / bar edge), vertically centred on the hovered control, and flips side or falls back below when there is no room. It never covers the hovered control or row and the pointer never overlaps its text. The host session-panel bubble is hidden only while the dock's card for that button is visible; clicking a control dismisses its card immediately so the label cannot go stale.
 - Tests in `test/dock.test.js` cover the 1.5.0 contract (17 pass → 18 with 1.5.1).
 
+### DSH 0.4.0-rc.1 compatibility (1.7.0)
+
+DSH 0.4.0-rc.1 is the first 0.4 release. `dsh-panel-dock` 1.7.0 adds it to the supported range —
+`engines.dsh`: `>=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.5.0-0` — so 0.3.x (including rc.5) and the
+0.4 series are accepted. No public API changed; existing card plugins keep working through the same
+`define` / `CardShell` / side / style calls.
+
+What was checked against 0.4.0-rc.1:
+
+- **Cordis surfaces.** The Host half is still empty (`export function apply() {}`). The Client half
+  injects only `['slots', 'locale']`, uses `ctx.effect`, `ctx.locale.register/bind`, and
+  `ctx.slots.inject/register`. It never calls `ctx.on`/`ctx.once`, never injects `timer`, and never
+  touches agent factories, PTC, workflow/Ralph, compaction or workspace storage. The 0.4 Cordis
+  guides (`cordis-associate-colon`, `cordis-event-options`, `cordis-std-timer`,
+  `llm-type-map-declarations`) therefore need no code change. Slot names
+  (`sidebar.footer.action`, `conversation.session.panel.section`, `settings.section`, plus
+  `shell.overlay`) and the host DOM markers `[data-session-panel]`, `[data-session-panel-toggle]`,
+  `[data-conversation-tabs]`, `[data-rightbar-col]` are still present and were exercised live.
+- **Host panel motion (0.4+).** On 0.4 the host panel keeps its native enter/exit animation. An
+  animated band together with the host panel's own layout animation surfaced a Chromium RO warning
+  from the host's `ChatViewport` observer ("ResizeObserver loop completed with undelivered
+  notifications") on a cold session open; on 0.4+ (`data-pd-host04`) the band runs no CSS animation
+  while the host panel enters/exits. 0.3.x hosts keep the original synced motion. In a heavy cold
+  open (4 fixture cards + dsh-mobile) the host observer can still emit that one warning on the very
+  first session open; it is a host/Chromium warning, not a dock error — all interactions and every
+  subsequent reload are console-clean (see residual note in HANDOFF).
+- **Left-stack overflow sync.** `syncLeftStackScroll` now writes inline styles only when the value
+  actually changes, and the TrayHost ResizeObserver defers that sync to the next animation frame
+  instead of writing an observed target inside its own RO delivery.
+
 ### Shared sidebar footer lane (1.6.0)
 
 The host renders `sidebar.footer.action` as **one horizontal flex row** (`display:flex`, no wrap, no gap) shared by every plugin that registers there. Installing another plugin that puts an entry in that slot — for example `dsh-mobile@0.9.19`'s 「移动访问」 button — used to squeeze the dock's left column into the remaining width (measured on invictus: stack 142.7px beside a 101.3px button, card content clipped/overflowing over the footer).
@@ -462,12 +492,13 @@ shown there; its one dock-owned page is the Settings → Panel dock section desc
 
 ### Supported hosts
 
-| Host | Version | Status (dsh-panel-dock 1.6.0: host rendering rows verified on 1.2.1–1.2.2; settings page redesign + host-locale following verified on 1.3.0 rc.4; 1.4.0 orange hint + 1.5.0 hover cards verified on rc.4 testbench 2026-12-20; R15 deck-on layering fixed in 1.5.1 and verified on rc.4 testbench; 1.6.0 shared sidebar-footer lane verified on valentines rc.4 testbench with dsh-mobile@0.9.19 + generic injected co-tenants, and on invictus live; **1.6.0 re-verified on valentines rc.5 (0.3.0-rc.5, commit 2166715) 2026-12-24**) |
+| Host | Version | Status (dsh-panel-dock 1.7.0: 0.4.0-rc.1 support verified on valentines rc.1 testbench 2026-12-27; 1.6.0 host rendering rows verified on 1.2.1–1.2.2; settings page redesign + host-locale following verified on 1.3.0 rc.4; 1.4.0 orange hint + 1.5.0 hover cards verified on rc.4 testbench 2026-12-20; R15 deck-on layering fixed in 1.5.1 and verified on rc.4 testbench; 1.6.0 shared sidebar-footer lane verified on valentines rc.4 testbench with dsh-mobile@0.9.19 + generic injected co-tenants, and on invictus live; 1.6.0 re-verified on valentines rc.5 (0.3.0-rc.5, commit 2166715) 2026-12-24) |
 |---|---|---|
 | DeepSeek Harness Desktop | 0.3.0-rc.2 | **Verified** on invictus live (A/B round-trip, hover tab, panel hide/show, deck, light/dark; console 0 errors). |
 | DeepSeek Harness Desktop | 0.3.0-rc.3 | **Verified** through real TokenWorks 0.3.3 (same bundled DSH rc.3): A → B → A round-trip, cards keep state, console 0 errors, no rc.3 `RangeError` with Codex Advisor 0.11.17. |
 | DeepSeek Harness Desktop | 0.3.0-rc.4 | **Verified** on valentines (DSH 0.3.0-rc.4, commit 63fc956; 2026-12-18, Web profile): `boot 0.3.0-rc.4`, panel-dock 1.2.1 `styleSupported()=true`, A → B → A round-trip with hover-revealed tab and gradient dividers; cards stay connected; no plugin console errors. Static diff rc.3→rc.4 of the host `dsh-client-ui-session-panel` package differs only in `package.json` version (contract markers unchanged). |
 | DeepSeek Harness Desktop | 0.3.0-rc.5 | **Verified — compatible** on valentines rc.5 (`boot 0.3.0-rc.5`, commit `2166715`; 2026-12-24; testbench instance `dock-165` installed from npm `dsh-panel-dock@1.6.0` + `dsh-mobile@0.9.19` + `dsh-loci@8.5.0`; DSH 0.3.0-rc.5 template). `[data-dsh-panel-dock]` present (`band-hover`), `window.__dshPanelDock.version=1.6.0`, gen 1, `styleSupported()=true`, `aside=docked`; real clicks moved loci-memory left→right (`x1341 y168 300×64` strip), style toggle A→B→A: B put the card in the app panel section (`x1349 y191 284×60`, aside height 74→175→74) and returned A identically; shared footer lane adopted (`flex-wrap:wrap`, `row-gap:4px`) with 「移动访问」 `x10 y634.4 102×42` on its own line and dock stack `x8 y684.4 264×65.6` full-width (`flex:0 0 100%`) below; 0 console errors. Unit tests 19/19 at `f0b7a6f`. Static diff rc.4→rc.5 of npm host packages: `dsh-client-ui-session-panel` (95 files), `dsh-client-ui-settings` (53) and `dsh-client-ui-primitives` (664) differ only in `package.json`; `dsh-client-ui-sidebar` differs only in `lib/client.js`'s `localBuildVersion` string (`0.3.0-rc.4-63fc956` → `0.3.0-rc.5-2166715`). `engines.dsh` accepts rc.5. invictus itself stayed rc.4 (host upgrade is the user's own action). |
+| DeepSeek Harness Desktop | 0.4.0-rc.1 | **Verified — compatible (1.7.0)** on valentines `0.4.0-rc.1` (`boot 0.4.0-rc.1`, commit `ffc697b`; 2026-12-27; testbench `dock-040` installed from our 1.7.0 tarball + `dock-fixture-cards@1.0.0` (four cards using only the public `define`/`CardShell` API) + `dsh-mobile@0.9.19`/`0.9.20`; `dsh-loci@8.6.155`/`dsh-ustc-quota@3.35.6`/`dsh-codex-advisor@0.11.17` still declared `<0.4.0` at test time, so real third-party cards could not be used for the 0.4 pass). `[data-dsh-panel-dock]` present, `ver 1.7.0`, gen 1, `styleSupported true`, `aside=docked`. Real clicks: counters increment left/right (`count 1`/`count 2`) and survive A→B→A; B moves both right cards into the session panel section (`x1349 y219 284×90.4`, aside height 102→330.8) and back to the band (`x1341 y196 300×94.4`, aside back to 102); CardShell toggles move a card right→left→right (left stack with 3 cards x8 y690.9 264×301.1 flex 0 0 100%, row y636.9 264×355.1 bottom 992) with state preserved; deck bar click on the right band sets both stacks to deck (`front z200/rear z199`, transforms, bar on), click again returns deck off (`z auto`, `tf none`, frames restored h94.4); host session-panel toggle closes/reopens (aside null↔docked; right band shifts top 196↔196) and closing with a card moved to right shows the 1.4.0 orange hint (`data-pd-panel-hint`, toggle `::after content ""`), reopening clears it; Settings → Panel dock opens (`564×647`, style A/B cards, card list `右侧 2 · 左侧 2`, footer `dsh-panel-dock v1.7.0`, zh-CN). Footer lane with mobile 0.9.20: row `flex-wrap:wrap`/`row-gap:4px`, 移动访问 `x10 y501.3 102×42 is-shared` own line, dock stack `x8 y551.3 264×198.8 flex 0 0 100%` own line, cards 262=262 no overflow. Light and dark both render correctly. All interaction steps after clearing the cold-open log: console 0/0. **Residual:** on a cold first session open in the heavy fixture + mobile setup, the host `ChatViewport` ResizeObserver may emit one benign "ResizeObserver loop completed with undelivered notifications" (observed on rc.1; also traced to host observers `ChatViewport.attach`, not the dock's own callbacks; after animations disabled on 0.4 band it still appeared in the 3-plugin run, while dock+fixture-only and reload cycles were clean). Hover-reveal/tooltip states were not re-tested on rc.1 (bench Edge is `hover:none`; hover was verified on rc.4 1.5.0/1.5.1). Details/evidence in HANDOFF 1.7.0 and `.scratch/panel-dock-030/acc040-*`. |
 | TokenWorks (词元工坊) | 0.3.3 (DSH 0.3.0-rc.3, commit 181d685) | **Verified with an overlay-panel caveat**: in the real app (profile `desktop`, window 1280×820) open a conversation, then open the host 会话面板 toggle (overlay, 280px). Style A shows the right band under the panel's 环境 section; clicking the lowest card's up tab moves the three cards into the host section titled 插件 (flat rows, hover wash, `padding: 7px 6px`); the down tab moves them back to A. While the host session panel is closed the band is hidden by the panel-feature rule — open 会话面板 to show the dock. |
 | DeepSeek Harness Desktop | 0.2.x | Not re-verified on 1.2.1 (declared in `engines.dsh`; older-host runtime regression still open). |
 | TokenWorks | ≤ 0.3.2 | Not re-verified on 1.2.1 (earlier 1.1.x smoke only). |
@@ -639,6 +670,41 @@ subject of this rc.5 pass (logic unchanged since 1.5.0/1.5.1 rc.4 verification).
 `bench165-01-home-raw.png`, `bench165-02-a-right.png`, `bench165-03-b.png`, `bench165-04-a-back.png`;
 static comparator `rc5-static-compare.cjs` + `rc5-static/`. Instance `dock-165` stopped and deleted;
 dsh-mobile/dsh-loci untouched; invictus DSH left at rc.4.
+
+### dsh-panel-dock 1.7.0 — DSH 0.4.0-rc.1 acceptance (2026-12-27)
+
+- **Unit tests:** `node --test test/dock.test.js` → 20/20 pass (manifest test: version 1.7.0,
+  `engines.dsh` `>=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.5.0-0`; only `inject ['slots','locale']`;
+  no `ctx.on/once/timer/agentLoop.create`; Host apply empty; `data-pd-host04`, band animation none on
+  0.4, old host motion path, RO-loop guards). `node --check client.js` 0.
+- **Real machine:** valentines DSH `0.4.0-rc.1` commit `ffc697b` (installed by agent-0004/other
+  operator; exe FileVersion 0.4.0-rc.1, template manifest rc.1); our own testbench `dock-040` at
+  ports 43520 / CDP 9360 with `dsh-panel-dock@1.7.0` candidate tarball (code identical to the
+  published 1.7.0; docs differ), `dock-fixture-cards@1.0.0`, `dsh-mobile@0.9.20` (also 0.9.19 at
+  first); seeded synthetic v4 session `session-fda2106d-63c7-4be1-8683-9a1855844ddd`. Screens:
+  `acc040-01-home.png` (A, light), `acc040-03-styleb.png` (B with 插件 section), `acc040-04-stylea-back.png`,
+  `acc040-05/06` (CardShell side move), `acc040-07-deck-on.png` (stacked), `acc040-08-deck-off.png`,
+  `acc040-09-current.png` (settled dark, all headers visible), `acc040-10-settings.png`,
+  `acc040-15-hint-while-closed.png` (orange hint), `acc040-16-final-light.png`. Logs `acc040-01..16.txt`,
+  `acc040-lane.json.txt`. All screenshots opened with read_image.
+- **Host warning investigated:** cold first session open in `dock-040` emitted one `uncaught:
+  ResizeObserver loop completed with undelivered notifications.` (window error from host's own
+  ChatViewport ResizeObserver, IDs traced via `ro-trace.mjs`/`ro-trace-cold*.json`). Isolated
+  instances: rc.1 baseline (no plugin) clean; dock-only clean; dock+fixture current build clean over
+  4 cold home→session cycles + fresh restart; dsh-mobile-only clean; dock+fixture+dsh-mobile cold
+  open reproduced it with 0.9.19 and 0.9.20. Experiments: hiding the band (`display:none`) or
+  suppressing animations made it disappear in one-off runs, but it is timing-sensitive; final build
+  keeps host native panel untouched and disables band animation on 0.4 (`data-pd-host04`), yet the
+  heavy 3-plugin cold open still showed it once. Every dock interaction, settings page, host-panel
+  toggle, style swap, deck on/off, side moves and every reload after that: console 0/0. Not treated
+  as a blocking dock regression; documented as residual host/Chromium warning on rc.1.
+- **Valentine flow note:** valentines was upgraded from rc.5 to 0.4.0-rc.1 concurrently by the
+  coordinating agent while our `dock-040` profile was being created (host boot reported rc.1 from
+  first start; template manifest 11:36:49 rc.1; our instance started 11:36:26 with installed rc.1
+  web bundle), so the "install on rc.5 then upgrade" order was not literally replayed in the same
+  instance. Our 1.7.0 engine range still accepts rc.5; the runtime code difference from 1.6.0 is
+  guarded by host-version detection (`data-pd-host04` only on >=0.4) plus the RO-sync guard, and
+  agent-0004 installs 1.7.0 on invictus (still rc.5) to confirm gate/activation there.
 
 ## License
 

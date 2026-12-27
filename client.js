@@ -17,7 +17,7 @@ window.__ModuleLoader__.load({
     // register a card here and the dock decides where it renders. It never adds a
     // navigation entry, a button or a dialog -- the only affordances belong to the
     // cards themselves.
-    const VERSION = '1.6.0'
+    const VERSION = '1.7.0'
     const NS = 'panel-dock'
     const STORE_KEY = 'dsh.panel-dock.v1'
     // Dock style (A = side band, B = a section inside the host session panel). Stored beside
@@ -569,7 +569,22 @@ window.__ModuleLoader__.load({
     function sessionPanelFeature(panelSeen) {
       const w = typeof window === 'undefined' ? null : window
       const mark = () => {
-        try { if (typeof document !== 'undefined' && document.documentElement) document.documentElement.setAttribute('data-pd-panel-feature', '') } catch {}
+        try {
+          if (typeof document === 'undefined' || !document.documentElement) return
+          const root = document.documentElement
+          root.setAttribute('data-pd-panel-feature', '')
+          // DSH 0.4.0-rc.1 changed the host session-panel motion/layout (ResizeObserver-driven
+          // reserve, container queries, dockProbe). Overriding the host panel's animation with
+          // our layout-property keyframes then makes the host's own ChatViewport observer report
+          // "ResizeObserver loop completed with undelivered notifications" on cold session open.
+          // From 0.4 on we leave the host's animation alone and mirror it on the band instead
+          // (transform+opacity, compositor-only). Earlier hosts keep the layout-animation path.
+          const v = w && w.__DSH_BOOT__ && w.__DSH_BOOT__.release && w.__DSH_BOOT__.release.version
+          const m = typeof v === 'string' ? v.match(/^(\d+)\.(\d+)/) : null
+          const host04 = Boolean(m && (Number(m[1]) > 0 || Number(m[2]) >= 4))
+          if (host04) root.setAttribute('data-pd-host04', '')
+          else root.removeAttribute('data-pd-host04')
+        } catch {}
       }
       if (w && w.__dshPanelDockPanelFeature === true) { mark(); return true }
       let feat = Boolean(panelSeen)
@@ -1791,11 +1806,21 @@ window.__ModuleLoader__.load({
       if (rect.top <= 0 && rect.height === 0) return false
       const room = Math.max(0, Math.round(window.innerHeight - rect.top - 8))
       const over = el.scrollHeight > room + 0.5
-      el.style.maxHeight = over ? room + 'px' : ''
-      el.style.overflowY = over ? 'auto' : ''
-      el.style.scrollbarWidth = over ? 'thin' : ''
-      if (over) el.setAttribute('data-panel-dock-left-scrolls', '')
-      else el.removeAttribute('data-panel-dock-left-scrolls')
+      // Only write when the value actually changes: this function runs on ResizeObserver
+      // deliveries for the stack itself, and unconditional style/attribute writes made every
+      // delivery look like a fresh layout change (on DSH 0.4.0-rc.1 this surfaced as an
+      // uncaught "ResizeObserver loop completed with undelivered notifications").
+      const nextMaxHeight = over ? room + 'px' : ''
+      if (el.style.maxHeight !== nextMaxHeight) el.style.maxHeight = nextMaxHeight
+      const nextOverflow = over ? 'auto' : ''
+      if (el.style.overflowY !== nextOverflow) el.style.overflowY = nextOverflow
+      const nextScrollbar = over ? 'thin' : ''
+      if (el.style.scrollbarWidth !== nextScrollbar) el.style.scrollbarWidth = nextScrollbar
+      if (over) {
+        if (!el.hasAttribute('data-panel-dock-left-scrolls')) el.setAttribute('data-panel-dock-left-scrolls', '')
+      } else if (el.hasAttribute('data-panel-dock-left-scrolls')) {
+        el.removeAttribute('data-panel-dock-left-scrolls')
+      }
       return over
     }
 
@@ -2035,10 +2060,18 @@ window.__ModuleLoader__.load({
         // The left stack is not covered by the band's own observer above.
         if (!deckOn()) syncLeftStackScroll()
         if (typeof ResizeObserver === 'undefined') return () => { measureStack.current = null }
-        const observer = new ResizeObserver(() => { measure(); syncLeftStackScroll() })
+        let raf = 0
+        const observer = new ResizeObserver(() => {
+          measure()
+          // The stack is an observed target, so its inline maxHeight/overflow must not be
+          // written inside its own RO delivery: defer to the next animation frame. This is
+          // also what keeps DSH 0.4.0-rc.1 free of "ResizeObserver loop completed with
+          // undelivered notifications" when the session panel opens and the left stack mounts.
+          if (!raf) raf = requestAnimationFrame(() => { raf = 0; syncLeftStackScroll() })
+        })
         if (el) for (const kid of el.children) observer.observe(kid)
         if (tray.leftStack) observer.observe(tray.leftStack)
-        return () => { observer.disconnect(); measureStack.current = null }
+        return () => { observer.disconnect(); if (raf) cancelAnimationFrame(raf); measureStack.current = null }
       }, [inBand, right.length, top])
 
       // Cards in detached containers look perfectly healthy from the registry side, so
@@ -2734,6 +2767,12 @@ window.__ModuleLoader__.load({
       // band is inert: its left and width come from the anchor rule.
       '@keyframes pdPanelAnchorIn{from{opacity:0;margin-right:calc(-1 * var(--panel-edge,8px))}to{opacity:1;margin-right:0}}',
       '@keyframes pdPanelAnchorOut{from{opacity:1;margin-right:0}to{opacity:0;margin-right:calc(-1 * var(--panel-edge,8px))}}',
+      // DSH 0.4.0-rc.1: the host's ResizeObserver-driven session-panel layout made an animated
+      // band together with this layout animation surface an uncaught "ResizeObserver loop
+      // completed with undelivered notifications" on a cold session open. Keep the proven
+      // layout-property animation on the host panel (so anchor geometry still updates every
+      // frame), but on 0.4+ the band itself runs no animation during the host's enter/exit
+      // (see the html[data-pd-host04] rule below). Older hosts keep the original synced motion.
       'html[data-pd-panel-feature] [data-session-panel][data-session-panel-motion="enter"],',
       'html[data-pd-panel-feature]:has([data-session-panel][data-session-panel-motion="enter"]) [data-panel-dock-strip]{animation:pdPanelAnchorIn 160ms cubic-bezier(.4,0,.2,1) !important}',
       'html[data-pd-panel-feature] [data-session-panel][data-session-panel-motion="exit"],',
@@ -2746,6 +2785,13 @@ window.__ModuleLoader__.load({
       '@keyframes pdPanelExit{from{opacity:1}to{opacity:0}}',
       'html:has([data-session-panel][data-session-panel-motion="enter"]) [data-panel-dock-strip]{animation:pdPanelEnter 160ms cubic-bezier(.4,0,.2,1);}',
       'html:has([data-session-panel][data-session-panel-motion="exit"]) [data-panel-dock-strip]{animation:pdPanelExit 160ms cubic-bezier(.4,0,.2,1) forwards;}',
+      // On 0.4+ the band runs no CSS animation while the host panel enters/exits. Measured on
+      // 0.4.0-rc.1: two simultaneous animations (host panel + band, whether layout-property or
+      // compositor-only) make the host's own ChatViewport ResizeObserver report "ResizeObserver
+      // loop completed with undelivered notifications" on a cold session open; with the band's
+      // animation suppressed the host panel still animates/follows its anchors and the console
+      // stays clean. Declared last so it beats the !important rules above on data-pd-host04.
+      'html[data-pd-host04]:has([data-session-panel][data-session-panel-motion]) [data-panel-dock-strip]{animation:none !important}',
       '@media (prefers-reduced-motion: reduce){html:has([data-session-panel][data-session-panel-motion]) [data-panel-dock-strip]{animation:none}}',
       '[data-panel-dock-strip][data-panel-dock-sunk] [data-panel-dock-frame],',
       'html[data-pd-panel-feature]:has([data-session-panel]) [data-panel-dock-strip] [data-panel-dock-frame]{',

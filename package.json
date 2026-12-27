@@ -1,6 +1,6 @@
 {
   "name": "dsh-panel-dock",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "One owner for plugin panels: a dockable right-hand column beside the conversation plus a managed left stack. Pairs with card plugins such as dsh-ustc-quota, dsh-loci and dsh-codex-advisor.",
   "type": "module",
   "license": "MIT",
@@ -38,7 +38,7 @@
     "LICENSE"
   ],
   "engines": {
-    "dsh": ">=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.4.0-0"
+    "dsh": ">=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.5.0-0"
   },
   "scripts": {
     "test": "node --test test/dock.test.js"

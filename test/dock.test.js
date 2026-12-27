@@ -314,7 +314,7 @@ test('style B: dock cards as a host session-panel section, with an A/B switch (1
 
 test('1.4.0: moving a card right while the session panel is closed flags the session-panel toggle until it opens', () => {
   const src = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
-  assert.match(src, /const VERSION = '1\.6\.0'/);
+  assert.match(src, /const VERSION = '1\.7\.0'/);
   assert.match(src, /function showPanelHint\(\)[\s\S]*?setAttribute\('data-pd-panel-hint', ''\)/);
   assert.match(src, /function clearPanelHint\(\)[\s\S]*?removeAttribute\('data-pd-panel-hint'\)/);
   assert.match(src, /if \(next === 'right' && previous !== 'right' && !hostPanelOn\(\)\) showPanelHint\(\)/);
@@ -386,4 +386,42 @@ test('1.6.0: the dock claims its own full-width footer lane regardless of third-
   assert.match(src, /for \(const \[key, value\] of \[\['flex', '0 0 100%'\], \['width', '100%'\], \['max-width', '100%'\], \['min-width', '0'\]\]\) el\.style\.setProperty\(key, value, 'important'\)/);
   // No special-casing of any particular third-party plugin.
   assert.doesNotMatch(src, /wtg9ga_|dsh-mobile|dsh-mobile-control/);
+});
+
+test('1.7.0: manifest accepts DSH 0.4.x (including 0.4.0-rc.1) while keeping 0.3.x support, without using surfaces removed in 0.4', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  const src = readFileSync(new URL('../client.js', import.meta.url), 'utf8');
+  assert.equal(pkg.version, '1.7.0');
+  assert.equal(pkg.engines.dsh, '>=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-rc.1 <0.5.0-0');
+  assert.match(src, /const VERSION = '1\.7\.0'/);
+  // The plugin's only Cordis surface is slots + locale plus ctx.effect; the Host half is empty.
+  // 0.4's Cordis migrations (ctx.on boolean shorthand, associated '.' keys, std:timer, agent
+  // creation, PTC, workflow/Ralph) do not touch any of it.
+  assert.match(src, /return \{ inject: \['slots', 'locale'\], apply \}/);
+  assert.doesNotMatch(src, /ctx\.on\(|ctx\.once\(|ctx\.timer\b|ctx\.std\.timer|ctx\.agentLoop\.create\(/);
+  assert.doesNotMatch(src, /\binject\s*:\s*\[[^\]]*['"](?:timer|remote\.|connection\.authentication|uiSession\.)/);
+  const host = readFileSync(new URL('../index.js', import.meta.url), 'utf8');
+  assert.match(host, /export function apply\(\) \{\}/);
+  assert.doesNotMatch(host, /inject\s*:/);
+  // 0.4.0-rc.1 cold session open surfaced "ResizeObserver loop completed with undelivered
+  // notifications": syncLeftStackScroll wrote its observed stack unconditionally and ran
+  // inside the stack's own RO delivery. It now writes only real changes and is deferred to rAF.
+  assert.match(src, /if \(el\.style\.maxHeight !== nextMaxHeight\) el\.style\.maxHeight = nextMaxHeight/);
+  assert.match(src, /if \(el\.style\.overflowY !== nextOverflow\) el\.style\.overflowY = nextOverflow/);
+  assert.match(src, /if \(el\.style\.scrollbarWidth !== nextScrollbar\) el\.style\.scrollbarWidth = nextScrollbar/);
+  assert.match(src, /if \(!raf\) raf = requestAnimationFrame\(\(\) => \{ raf = 0; syncLeftStackScroll\(\) \}\)/);
+  assert.match(src, /return \(\) => \{ observer\.disconnect\(\); if \(raf\) cancelAnimationFrame\(raf\); measureStack\.current = null \}/);
+  // 0.4.0-rc.1 RO loop: host panel keeps the layout-property animation; on 0.4+ the band runs no
+  // animation during enter/exit; older hosts keep the original synced band animation.
+  assert.match(src, /const host04 = Boolean\(m && \(Number\(m\[1\]\) > 0 \|\| Number\(m\[2\]\) >= 4\)\)/);
+  assert.match(src, /if \(host04\) root\.setAttribute\('data-pd-host04', ''\)\s*\n\s*else root\.removeAttribute\('data-pd-host04'\)/);
+  assert.match(src, /'html\[data-pd-panel-feature\] \[data-session-panel\]\[data-session-panel-motion="enter"\],',\s*\n\s*'html\[data-pd-panel-feature\]:has\(\[data-session-panel\]\[data-session-panel-motion="enter"\]\) \[data-panel-dock-strip\]\{animation:pdPanelAnchorIn 160ms cubic-bezier\(\.4,0,\.2,1\) !important\}'/);
+  assert.match(src, /'html\[data-pd-panel-feature\] \[data-session-panel\]\[data-session-panel-motion="exit"\],',\s*\n\s*'html\[data-pd-panel-feature\]:has\(\[data-session-panel\]\[data-session-panel-motion="exit"\]\) \[data-panel-dock-strip\]\{animation:pdPanelAnchorOut 160ms cubic-bezier\(\.4,0,\.2,1\) forwards !important\}'/);
+  assert.match(src, /'html:has\(\[data-session-panel\]\[data-session-panel-motion="enter"\]\) \[data-panel-dock-strip\]\{animation:pdPanelEnter 160ms cubic-bezier\(\.4,0,\.2,1\);\}'/);
+  assert.match(src, /'html\[data-pd-host04\]:has\(\[data-session-panel\]\[data-session-panel-motion\]\) \[data-panel-dock-strip\]\{animation:none !important\}'/);
+  // The 0.4+ suppression is the last rule so it beats the !important band animation rules.
+  const cssRuleOrder = src.indexOf("'html:has([data-session-panel][data-session-panel-motion=\"enter\"]) [data-panel-dock-strip]{animation:pdPanelEnter");
+  const suppressOrder = src.indexOf("'html[data-pd-host04]:has([data-session-panel][data-session-panel-motion]) [data-panel-dock-strip]{animation:none !important}'");
+  assert.ok(cssRuleOrder > 0 && suppressOrder > cssRuleOrder);
+  assert.doesNotMatch(src, /@keyframes pdPanelMirror/);
 });
