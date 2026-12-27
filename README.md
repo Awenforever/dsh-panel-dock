@@ -705,6 +705,14 @@ dsh-mobile/dsh-loci untouched; invictus DSH left at rc.4.
   instance. Our 1.7.0 engine range still accepts rc.5; the runtime code difference from 1.6.0 is
   guarded by host-version detection (`data-pd-host04` only on >=0.4) plus the RO-sync guard, and
   agent-0004 installs 1.7.0 on invictus (still rc.5) to confirm gate/activation there.
+- **Release (2026-12-27):** `dsh-panel-dock@1.7.0` published to npm (`latest=1.7.0`, readable
+  12:51:32 +0800; tarball 75980 B, unpacked 242902 B, integrity
+  `sha512-sii/NUa5lBs+AnZ9gmKjDy2gah5z3wkWnGDsqh82bBqdxMxHMSProp3lbgVTl1Jdb5tkC3hmkDe5bo4NL2yfjQ==`);
+  annotated tag `v1.7.0` @ code commit `a68727c` pushed to origin/main. Downloaded the published
+  tarball and compared with the repo: `client.js` sha256 prefix `9f2c1228c15ed331` (identical to the
+  valentines-tested candidate), `dock-core.js` `f4d3ade062b8c6db`, `index.js` `55bd17c756e76765`
+  and `README.md` identical; `package.json` semantically identical (version 1.7.0, engines above).
+  invictus install is handed to agent-0004; invictus DSH remains rc.5 until the user upgrades it.
 
 ## License
 
