@@ -534,9 +534,13 @@ screenshots `tw034-04-panel-open.png` (overlay + band + three real cards), `tw03
 `tw034-19-deck-on-visible.png` (stacked deck), `tw034-21-deck-off-visible.png`,
 `tw034-23-hint-while-closed.png` (orange hint), `tw034-25-settings.png` (settings page),
 `tw034-27-hover-card.png` (up-tab revealed on hover), `tw034-29-restored-home.png`. All interactions
-except reload: captured console `[]`. Restored usable state: app running (pid 48024, launched
-14:10:50 via `TWLogin-20261216`, CDP 9224), 新会话 home, style a, deck off, all three cards right,
-host overlay closed; style/side/deck preferences restored; only dsh-panel-dock dependency changed.
+except reload: captured console `[]`. Restored usable state: 新会话 home, style a, deck off, all
+three cards right, host overlay closed, style/side/deck preferences restored, only dsh-panel-dock
+dependency changed. The app was left running right after the restore (pid 48024, launched 14:10:50 via
+`TWLogin-20261216`, CDP 9224), then stopped at 14:32 +0800 during hand-off cleanup at agent-0004's
+request (pre-test state was stopped; `remaining_processes=0`, CDP 9224 closed, scheduled task Ready;
+relaunch with `Start-ScheduledTask TWLogin-20261216` or the app shortcut — the installed 1.7.0 stays
+in the profile).
 Not verified this run: TokenWorks renderer reload (CDP reload breaks bootstrap handshake),
 installation-before-app-upgrade ordering (app already 0.3.4 concurrently), dark theme on TokenWorks
 (theme dark verified on valentines rc.1). Full notes in HANDOFF 1.7.0 TokenWorks section.
